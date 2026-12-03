@@ -78,5 +78,5 @@ chmod -R u+rwX,go+rX,go-w "$WURZEL"
 
 DEB="$AUS/jellyfin-tuner-tags_${VERSION}_amd64.deb"
 dpkg-deb --root-owner-group -Zxz --build "$WURZEL" "$DEB" >/dev/null
-sha256sum "$DEB" > "$DEB.sha256"
+( cd "$AUS" && sha256sum "$(basename "$DEB")" > "$(basename "$DEB").sha256" )
 echo ">> fertig: $DEB ($(du -h "$DEB" | cut -f1))"
