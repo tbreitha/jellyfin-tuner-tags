@@ -15,6 +15,13 @@ case "$1" in
       [ -d "$d" ] || mkdir -p "$d"
       if [ "$(stat -c %u "$d")" -eq 0 ]; then chown -R "$U":adm "$d"; chmod 0750 "$d"; fi
     done
+    # Standard-Theme nur eintragen, wenn es noch keine Branding-Einstellung gibt (nie überschreiben)
+    CONF="${JELLYFIN_CONFIG_DIR:-/etc/jellyfin}"
+    if [ ! -e "$CONF/branding.xml" ] && [ -f /usr/share/jellyfin/branding/branding.xml ]; then
+      cp /usr/share/jellyfin/branding/branding.xml "$CONF/branding.xml"
+      chown "$U":"$U" "$CONF/branding.xml"; chmod 0644 "$CONF/branding.xml"
+      echo "Standard-Theme eingetragen (änderbar unter Dashboard → Branding)"
+    fi
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload >/dev/null 2>&1 || true
       systemctl enable jellyfin.service >/dev/null 2>&1 || true

@@ -65,6 +65,20 @@ mkdir -p "$WURZEL/usr/lib/jellyfin/fonts"; cp -a "$ARB/libs/fonts/." "$WURZEL/us
 cp "$HIER/debian/fonts.conf" "$WURZEL/usr/lib/jellyfin/fonts/fonts.conf"
 cp -a "$ARB/libs/copyright" "$WURZEL/usr/share/doc/jellyfin-tuner-tags/bundled-libs"
 cp "$SRV/LICENSE" "$WURZEL/usr/share/doc/jellyfin-tuner-tags/copyright"
+# Standard-Theme (wie Produktivserver): fertige branding.xml, postinst übernimmt sie nur ohne vorhandene
+mkdir -p "$WURZEL/usr/share/jellyfin/branding"
+cp "$HIER/debian/branding/theme.css" "$WURZEL/usr/share/jellyfin/branding/theme.css"
+python3 - "$HIER/debian/branding/theme.css" > "$WURZEL/usr/share/jellyfin/branding/branding.xml" <<'PY'
+import sys
+from xml.sax.saxutils import escape
+css = open(sys.argv[1], encoding="utf-8").read()
+print('<?xml version="1.0" encoding="utf-8"?>')
+print('<BrandingOptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">')
+print('  <LoginDisclaimer />')
+print('  <CustomCss>' + escape(css) + '</CustomCss>')
+print('  <SplashscreenEnabled>false</SplashscreenEnabled>')
+print('</BrandingOptions>')
+PY
 cp "$HIER/debian/README" "$WURZEL/usr/share/doc/jellyfin-tuner-tags/README"
 ln -s /usr/lib/jellyfin/jellyfin-start "$WURZEL/usr/bin/jellyfin"
 cp "$HIER/debian/jellyfin.default" "$WURZEL/etc/default/jellyfin"

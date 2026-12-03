@@ -14,6 +14,10 @@ Offizielles Jellyfin ersetzen (Daten bleiben erhalten):
 Entfernen: sudo dpkg -r jellyfin-tuner-tags   (Daten bleiben)
            sudo dpkg -P jellyfin-tuner-tags   (löscht auch alle Daten!)
 
+Standard-Theme: Bei der Erstinstallation wird das mitgelieferte Theme als eigenes CSS eingetragen
+(/etc/jellyfin/branding.xml) – nur wenn dort noch nichts existiert. Änderbar unter Dashboard → Branding.
+Vorlage: /usr/share/jellyfin/branding/theme.css
+
 Enthalten: Jellyfin-Server mit .NET-Laufzeit, Weboberfläche, jellyfin-ffmpeg (portable),
 fontconfig/freetype/ICU/jemalloc und DejaVu-Schriften (Lizenzen: bundled-libs/).
 Jellyfin ist GPL-2.0; Quellcode: https://github.com/tbreitha/jellyfin-tuner-tags

@@ -1,0 +1,222 @@
+/* =====================================================================================
+   KoWeCo – Jellyfin-Theme passend zur Homepage (www.koweco.de)
+   Nachtblau + Glas, Akzent Orange, zweiter Akzent Türkis, runde Karten mit sanftem Zoom.
+   Keine externen Abrufe (Schrift: Jellyfins eigene Noto Sans).
+   Quelle: ~/work/jellyfin/theme/koweco.css  ·  einspielen: ~/work/jellyfin/theme/einspielen.sh
+   ===================================================================================== */
+:root {
+  --kw-bg: 8 13 26;            /* Grund (Nachtblau) */
+  --kw-panel: 15 23 42;        /* Glasflächen */
+  --kw-acc: 251 146 60;        /* Orange */
+  --kw-acc2: 45 212 191;       /* Türkis */
+  --kw-text: 226 232 240;
+  --kw-muted: 148 163 184;
+  --kw-radius: 16px;
+  --kw-radius-s: 10px;
+  --kw-blur: blur(18px) saturate(140%);
+}
+
+/* ---------- Farbschema der neuen Oberfläche (Jellyfin-Variablen) ---------- */
+:root, [data-theme="dark"] {
+  --jf-palette-primary-main: #fb923c; --jf-palette-primary-light: #fdba74; --jf-palette-primary-dark: #ea580c;
+  --jf-palette-primary-contrastText: #111; --jf-palette-primary-mainChannel: 251 146 60; --jf-palette-primary-lightChannel: 253 186 116;
+  --jf-palette-primary-darkChannel: 234 88 12; --jf-palette-primary-contrastTextChannel: 17 17 17;
+  --jf-palette-secondary-main: #2dd4bf; --jf-palette-secondary-light: #5eead4; --jf-palette-secondary-dark: #0d9488;
+  --jf-palette-secondary-contrastText: #042f2e; --jf-palette-secondary-mainChannel: 45 212 191; --jf-palette-secondary-lightChannel: 94 234 212;
+  --jf-palette-secondary-darkChannel: 13 148 136; --jf-palette-secondary-contrastTextChannel: 4 47 46;
+  --jf-palette-background-default: #080d1a; --jf-palette-background-defaultChannel: 8 13 26;
+  --jf-palette-background-paper: #0f172a; --jf-palette-background-paperChannel: 15 23 42;
+  --jf-palette-AppBar-defaultBg: rgb(15 23 42 / .55);
+  --jf-palette-text-secondary: rgba(226, 232, 240, .72); --jf-palette-divider: rgba(255, 255, 255, .08);
+  --jf-palette-action-hover: rgba(251, 146, 60, .12); --jf-palette-action-selected: rgba(251, 146, 60, .2);
+}
+.MuiAvatar-root { background: linear-gradient(135deg, #fb923c, #eab308) !important; color: #111 !important; }
+.MuiAppBar-root, header.MuiAppBar-root { background: transparent !important; box-shadow: none !important; }
+
+/* ---------- Hintergrund ---------- */
+/* WICHTIG – Videowiedergabe: Jellyfin macht Hintergrund und Dokument dann durchsichtig (Video liegt dahinter,
+   in den Apps sogar hinter der ganzen Weboberfläche). Nichts davon darf hier deckend überschrieben werden. */
+html.transparentDocument, html.transparentDocument body,
+.backgroundContainer.backgroundContainer-transparent { background: transparent !important; background-image: none !important; }
+/* Grundfarbe NUR auf html: eine Fläche auf body läge über dem Hintergrundbild (Jellyfin legt es auf z-index -1) */
+html:not(.transparentDocument) { background-color: rgb(var(--kw-bg)) !important; }
+body { background: transparent !important; }
+.backgroundContainer:not(.withBackdrop):not(.backgroundContainer-transparent) {
+  background:
+    radial-gradient(1200px 700px at 12% -10%, rgb(var(--kw-acc) / .14), transparent 60%),
+    radial-gradient(1000px 650px at 100% 10%, rgb(var(--kw-acc2) / .10), transparent 60%),
+    radial-gradient(900px 600px at 50% 110%, rgb(96 165 250 / .08), transparent 60%),
+    rgb(var(--kw-bg)) !important;
+}
+.backgroundContainer.withBackdrop { background: linear-gradient(to bottom, rgb(var(--kw-bg) / .05), rgb(var(--kw-bg) / .5) 42%, rgb(var(--kw-bg) / .9) 68%) !important; opacity: 1 !important; }
+body { color: rgb(var(--kw-text) / .82) !important; }
+::selection { background: rgb(var(--kw-acc) / .45); }
+
+/* ---------- Kopfleiste (Glas) ---------- */
+.skinHeader, .skinHeader.semiTransparent, .skinHeader-withBackground {
+  background: rgb(var(--kw-panel) / .55) !important;
+  backdrop-filter: var(--kw-blur); -webkit-backdrop-filter: var(--kw-blur);
+  border-bottom: 1px solid rgb(255 255 255 / .07);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .25);
+}
+.skinHeader .MuiButton-root, .skinHeader .headerButton, .navMenuOption { border-radius: 999px !important; transition: background .2s, color .2s; }
+.skinHeader .MuiButton-root:hover, .skinHeader .headerButton:hover { background: rgb(var(--kw-acc) / .14) !important; color: #fff !important; }
+.skinHeader .MuiButton-root[aria-current="page"], .skinHeader .MuiButton-root.Mui-selected,
+.headerTabs .emby-tab-button-active, .emby-tab-button-active {
+  color: rgb(var(--kw-acc)) !important;
+}
+.emby-tab-button { border-radius: 999px !important; }
+.emby-tab-button-active { background: rgb(var(--kw-acc) / .14) !important; }
+.headerUserButtonRound, .headerUserButton .MuiAvatar-root { box-shadow: 0 0 0 2px rgb(var(--kw-acc) / .8) !important; }
+
+/* Seitenmenü */
+.mainDrawer, .MuiDrawer-paper {
+  background: rgb(var(--kw-panel) / .88) !important;
+  backdrop-filter: var(--kw-blur); -webkit-backdrop-filter: var(--kw-blur);
+  border-right: 1px solid rgb(255 255 255 / .06) !important;
+}
+.navMenuOption-selected, .MuiListItemButton-root.Mui-selected { background: rgb(var(--kw-acc) / .16) !important; color: rgb(var(--kw-acc)) !important; }
+
+/* ---------- Abschnitts-Überschriften ---------- */
+.sectionTitle, .sectionTitle-cards { color: #fff !important; font-weight: 700 !important; letter-spacing: .01em; }
+.sectionTitleContainer .sectionTitle-link .sectionTitle::before,
+.verticalSection > .sectionTitleContainer .sectionTitle::before {
+  content: ""; display: inline-block; width: 4px; height: .9em; margin-right: .55em; vertical-align: -.08em;
+  border-radius: 4px; background: linear-gradient(rgb(var(--kw-acc)), rgb(var(--kw-acc2)));
+}
+.sectionTitle-link:hover .sectionTitle, a.sectionTitle:hover { color: rgb(var(--kw-acc)) !important; }
+
+/* ---------- Karten ---------- */
+.cardScalable, .cardImageContainer, .cardContent, .cardOverlayContainer, .blurhash-canvas { border-radius: var(--kw-radius) !important; }
+.cardScalable {
+  overflow: hidden;
+  box-shadow: 0 8px 22px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .06);
+  transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s;
+}
+.card-hoverable:hover .cardScalable, .card:focus-within .cardScalable {
+  transform: translateY(-4px) scale(1.035);
+  box-shadow: 0 16px 36px rgb(0 0 0 / .55), 0 0 0 2px rgb(var(--kw-acc) / .85), 0 0 26px rgb(var(--kw-acc) / .35);
+}
+.cardOverlayContainer { background: linear-gradient(to top, rgb(var(--kw-bg) / .85), rgb(var(--kw-bg) / .15) 55%, transparent) !important; }
+.cardText-first, .cardText-first a { color: #fff !important; font-weight: 600 !important; }
+.cardText-secondary, .cardText-secondary a { color: rgb(var(--kw-muted)) !important; }
+.cardOverlayFab-primary, .cardOverlayButton-br .cardOverlayButton:hover { background: linear-gradient(135deg, rgb(var(--kw-acc)), #eab308) !important; color: #111 !important; }
+.cardOverlayButton { border-radius: 999px !important; }
+.defaultCardBackground { background: linear-gradient(135deg, rgb(var(--kw-panel)), rgb(30 41 59)) !important; }
+.cardIndicators .indicator, .countIndicator, .playedIndicator { background: rgb(var(--kw-acc2)) !important; color: #042f2e !important; box-shadow: 0 2px 8px rgb(0 0 0 / .4); }
+.itemProgressBar { background: rgb(255 255 255 / .15) !important; border-radius: 999px; overflow: hidden; }
+.itemProgressBarForeground { background: linear-gradient(90deg, rgb(var(--kw-acc)), #eab308) !important; }
+
+/* Bibliotheks-Kacheln „Meine Medien“ */
+.overflowBackdropCard .cardScalable, .smallBackdropCard .cardScalable { border-radius: 20px !important; }
+
+/* Scroll-Knöpfe */
+.emby-scrollbuttons-button { border-radius: 999px !important; background: rgb(var(--kw-panel) / .6) !important; }
+.emby-scrollbuttons-button:hover { background: rgb(var(--kw-acc) / .3) !important; color: #fff !important; }
+
+/* ---------- Detailseite ---------- */
+.itemBackdrop, .backdropImage { filter: saturate(1.1); }
+.detailPageWrapperContainer, .detailPageSecondaryContainer, .itemDetailPage { background: transparent !important; }
+.itemBackdrop::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, transparent 55%, rgb(var(--kw-bg) / .5) 85%, rgb(var(--kw-bg) / .85) 100%),
+              linear-gradient(to right, rgb(var(--kw-bg) / .35), transparent 40%);
+}
+/* Achtung: KEIN border an .detailRibbon – verschiebt in Jellyfin 12 den Titelblock nach rechts → Linien per box-shadow */
+.detailPagePrimaryContainer, .detailRibbon {
+  background: linear-gradient(to bottom, rgb(var(--kw-panel) / .62), rgb(var(--kw-panel) / .38)) !important;
+}
+.detailRibbon { box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), inset 0 -1px 0 rgb(255 255 255 / .07); }
+.detailImageContainer .card .cardScalable, .detailImageContainer .cardImageContainer {
+  border-radius: 20px !important; box-shadow: 0 24px 60px rgb(0 0 0 / .6), 0 0 0 1px rgb(255 255 255 / .08) !important;
+}
+.itemName, .parentNameLast, .infoWrapper h1, .infoWrapper h3.itemName { color: #fff !important; font-weight: 800 !important; letter-spacing: -.01em; }
+.originalTitle, .itemMiscInfo { color: rgb(var(--kw-muted)) !important; }
+.mediaInfoItem { border-radius: 999px; }
+.mediaInfoOfficialRating, .mediaInfoItem-border { border: 1px solid rgb(var(--kw-acc) / .6) !important; color: rgb(var(--kw-acc)) !important; border-radius: 6px !important; }
+.starRatingContainer .material-icons, .starIcon { color: #facc15 !important; }
+.detailButton {
+  border-radius: 999px !important;
+  background: rgb(255 255 255 / .07) !important; border: 1px solid rgb(255 255 255 / .1) !important;
+  transition: background .2s, transform .2s, box-shadow .2s;
+}
+.detailButton:hover { background: rgb(var(--kw-acc) / .25) !important; color: #fff !important; transform: translateY(-2px); box-shadow: 0 6px 18px rgb(var(--kw-acc) / .3); }
+.detailButton.btnPlay, .detailButton[title="Abspielen"], .detailButton[title="Play"] {
+  background: linear-gradient(135deg, rgb(var(--kw-acc)), #eab308) !important; color: #111 !important; border: 0 !important;
+  box-shadow: 0 8px 24px rgb(var(--kw-acc) / .45);
+}
+.overview-container, .overview, .tagline { color: rgb(var(--kw-text) / .9) !important; line-height: 1.6; }
+.tagline { font-style: italic; color: rgb(var(--kw-acc2)) !important; }
+.itemDetailsGroup .button-link, .itemTags a, .itemGenres a, .itemExternalLinks a, .detailsGroupItem a { color: rgb(var(--kw-acc2)) !important; }
+.itemDetailsGroup .button-link:hover, .itemTags a:hover { color: rgb(var(--kw-acc)) !important; }
+.detailsGroupItem .label { color: rgb(var(--kw-muted)) !important; }
+.personCard .cardScalable { border-radius: 999px !important; }
+
+/* ---------- Formulare, Auswahlfelder, Knöpfe ---------- */
+.emby-input, .emby-textarea, .emby-select, .emby-select-withcolor, .selectContainer select, input[is="emby-input"] {
+  background: rgb(var(--kw-panel) / .7) !important; border: 1px solid rgb(255 255 255 / .12) !important;
+  border-radius: var(--kw-radius-s) !important; color: rgb(var(--kw-text)) !important;
+  transition: border-color .2s, box-shadow .2s;
+}
+.emby-input:focus, .emby-select:focus, .emby-textarea:focus, .emby-select-withcolor:focus {
+  border-color: rgb(var(--kw-acc)) !important; box-shadow: 0 0 0 3px rgb(var(--kw-acc) / .25) !important;
+}
+.inputLabelFocused, .selectLabelFocused, .textareaLabelFocused { color: rgb(var(--kw-acc)) !important; }
+.button-submit, .raised.button-submit, .emby-button.button-submit {
+  background: linear-gradient(135deg, rgb(var(--kw-acc)), #eab308) !important; color: #111 !important;
+  border-radius: 999px !important; font-weight: 700 !important; box-shadow: 0 8px 22px rgb(var(--kw-acc) / .35);
+}
+.raised:not(.button-submit), .emby-button.raised:not(.button-submit), .button-cancel {
+  background: rgb(255 255 255 / .08) !important; border: 1px solid rgb(255 255 255 / .12) !important; border-radius: 999px !important;
+}
+.raised:not(.button-submit):hover { background: rgb(255 255 255 / .15) !important; }
+.emby-checkbox:checked + span + .checkboxOutline, .emby-checkbox:checked + .checkboxOutline { background: rgb(var(--kw-acc)) !important; border-color: rgb(var(--kw-acc)) !important; }
+.emby-checkbox:checked + span + .checkboxOutline .checkboxIcon-checked { color: #111 !important; }
+.paper-icon-button-light:hover:not(:disabled) { color: rgb(var(--kw-acc)) !important; }
+
+/* Dialoge / Menüs */
+.dialog, .actionSheet, .MuiMenu-paper, .MuiPopover-paper, .MuiDialog-paper {
+  background: rgb(var(--kw-panel) / .92) !important; backdrop-filter: var(--kw-blur); -webkit-backdrop-filter: var(--kw-blur);
+  border: 1px solid rgb(255 255 255 / .08) !important; border-radius: var(--kw-radius) !important;
+  box-shadow: 0 30px 80px rgb(0 0 0 / .6) !important;
+}
+.actionSheetMenuItem:hover, .MuiMenuItem-root:hover { background: rgb(var(--kw-acc) / .15) !important; }
+
+/* ---------- Anmeldeseite ---------- */
+#loginPage, .loginPage, #selectServerPage, #manualLoginForm { background: transparent !important; }
+#loginPage > .padded-left.padded-right, #loginPage .loginPageContent, #loginPage form.manualLoginForm:only-child {
+  max-width: 460px !important; margin: 7vh auto 0 !important; padding: 34px 34px 26px !important;
+  background: rgb(var(--kw-panel) / .6) !important; backdrop-filter: var(--kw-blur); -webkit-backdrop-filter: var(--kw-blur);
+  border: 1px solid rgb(255 255 255 / .08); border-radius: 24px; box-shadow: 0 30px 80px rgb(0 0 0 / .55);
+}
+#loginPage h1, #loginPage .sectionTitle { color: #fff !important; font-weight: 800 !important; }
+
+/* ---------- Wiedergabe / OSD ---------- */
+.osdControls, .videoOsdBottom { background: linear-gradient(to top, rgb(var(--kw-bg) / .92), transparent) !important; }
+.mdl-slider-background-lower, .sliderBubble { background: rgb(var(--kw-acc)) !important; }
+.mdl-slider::-webkit-slider-thumb { background: rgb(var(--kw-acc)) !important; }
+.nowPlayingBar { background: rgb(var(--kw-panel) / .85) !important; backdrop-filter: var(--kw-blur); border-top: 1px solid rgb(255 255 255 / .08); }
+
+/* große runde Knöpfe nur auf breiten Bildschirmen (auf dem Handy nähmen sie dem Titel den Platz) */
+@media (min-width: 1000px) { .detailButton { width: 3.1em; height: 3.1em; } }
+
+/* ---------- Bildlaufleisten ---------- */
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--kw-acc) / .45) transparent; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--kw-acc) / .45); border-radius: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- Handy ---------- */
+@media (max-width: 700px) {
+  :root { --kw-radius: 12px; }
+  .card-hoverable:hover .cardScalable { transform: none; }
+  #loginPage > .padded-left.padded-right { margin: 3vh 12px 0 !important; padding: 24px 20px !important; }
+  /* Detailseite: Titel umbrechen statt „D…“, Knöpfe in eigene Zeile (Fehler auch im Original-Layout) */
+  .detailRibbon { flex-wrap: wrap !important; height: auto !important; padding: .8em 1em .9em !important; margin-left: 0 !important; width: auto !important; }
+  .detailRibbon .detailButton { width: 2.7em; height: 2.7em; margin: 0 .2em 0 0 !important; }
+  .detailRibbon .infoWrapper { flex: 1 1 100% !important; min-width: 0; }
+  .detailRibbon .itemName, .detailRibbon .parentName, .detailRibbon .originalTitle, .detailRibbon h1, .detailRibbon h3 {
+    white-space: normal !important; overflow: visible !important; text-overflow: clip !important; font-size: 1.35em !important; line-height: 1.2 !important; }
+  .detailRibbon .itemMiscInfo { flex-wrap: wrap !important; white-space: normal !important; }
+  .detailRibbon .mainDetailButtons { flex: 1 1 100% !important; justify-content: flex-start !important; margin: .6em 0 0 !important; }
+}
