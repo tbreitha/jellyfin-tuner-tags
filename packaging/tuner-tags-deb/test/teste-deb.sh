@@ -1,15 +1,22 @@
 #!/bin/bash
-# Installationstests für das .deb auf einem Docker-Host (Standard: LXC 1022 per SSH):
+# Installationstests für das .deb mit Docker (Standard: auf diesem Rechner, sonst per SSH auf einem Docker-Host):
 #  1) dpkg -i auf nackten Ubuntu-Images 22.04 / 24.04 / rolling – Server, Web, FFmpeg, Deinstallation
 #  2) echtes systemd (24.04): Dienst aktiv, Standard-Theme, Neustart, Aktualisierung, purge
-# Danach werden die Test-Images auf dem Docker-Host wieder gelöscht.
-# Aufruf: test/teste-deb.sh <paket.deb> [ssh-ziel]
+# Danach werden die Test-Images wieder gelöscht.
+# Aufruf: test/teste-deb.sh <paket.deb> [lokal|ssh-ziel]
 set -euo pipefail
-DEB="$(readlink -f "$1")"; ZIEL="${2:-root@192.168.178.22}"; HIER="$(cd "$(dirname "$0")" && pwd)"
-R=/opt/deb-tests
-ssh "$ZIEL" "rm -rf $R && mkdir -p $R/deb"
-scp -q "$DEB" "$ZIEL:$R/deb/"; scp -q "$HIER/im-container.sh" "$HIER/systemd-test.sh" "$ZIEL:$R/"
-ssh "$ZIEL" bash -s <<SKRIPT
+DEB="$(readlink -f "$1")"; ZIEL="${2:-lokal}"; HIER="$(cd "$(dirname "$0")" && pwd)"
+if [ "$ZIEL" = lokal ]; then
+  R="$(mktemp -d "${TMPDIR:-/tmp}/deb-tests.XXXXXX")"
+  mkdir -p "$R/deb"; cp "$DEB" "$R/deb/"; cp "$HIER/im-container.sh" "$HIER/systemd-test.sh" "$R/"
+  auf_host() { bash -s; }
+else
+  R=/opt/deb-tests
+  ssh "$ZIEL" "rm -r $R 2>/dev/null; mkdir -p $R/deb"
+  scp -q "$DEB" "$ZIEL:$R/deb/"; scp -q "$HIER/im-container.sh" "$HIER/systemd-test.sh" "$ZIEL:$R/"
+  auf_host() { ssh "$ZIEL" bash -s; }
+fi
+auf_host <<SKRIPT
 set -e; cd $R
 for img in ubuntu:22.04 ubuntu:24.04 ubuntu:rolling; do
   docker run --rm -v $R/deb:/deb:ro -v $R/im-container.sh:/t.sh:ro \$img bash /t.sh 2>&1 | grep -vE "Pulling|Digest|Status: Down|Verifying|Download complete|Pull complete|Already exists|debconf"
@@ -21,7 +28,7 @@ fi
 docker rm -f jf-sd >/dev/null 2>&1 || true
 docker run -d --name jf-sd --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v $R/deb:/deb:ro -v $R/systemd-test.sh:/s.sh:ro --tmpfs /run --tmpfs /run/lock jf-systemd-test >/dev/null
 sleep 6; docker exec jf-sd bash /s.sh; docker rm -f jf-sd >/dev/null
-rm -rf $R
+cd /; rm -r $R
 # Docker-Host sauber hinterlassen: nur die Test-Images entfernen (andere Dienste bleiben unberührt)
 docker rmi jf-systemd-test ubuntu:22.04 ubuntu:24.04 ubuntu:rolling >/dev/null 2>&1 || true
 docker builder prune -f >/dev/null 2>&1 || true
