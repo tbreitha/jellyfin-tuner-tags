@@ -129,6 +129,7 @@ namespace Jellyfin.LiveTv
                 TopParentIds = [topFolder.Id],
                 IsFavorite = query.IsFavorite,
                 IsLiked = query.IsLiked,
+                Tags = query.Tags ?? [],
                 StartIndex = query.StartIndex,
                 Limit = query.Limit,
                 DtoOptions = dtoOptions
@@ -289,7 +290,8 @@ namespace Jellyfin.LiveTv
                 OrderBy = [(ItemSortBy.StartDate, SortOrder.Ascending)],
                 TopParentIds = [topFolder.Id],
                 DtoOptions = options,
-                GenreIds = query.GenreIds
+                GenreIds = query.GenreIds,
+                ChannelIds = query.ChannelIds
             };
 
             if (query.Limit.HasValue && query.Limit.Value > 0)

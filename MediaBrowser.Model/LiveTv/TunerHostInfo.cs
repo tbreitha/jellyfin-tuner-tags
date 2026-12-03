@@ -46,5 +46,11 @@ namespace MediaBrowser.Model.LiveTv
         public bool IgnoreDts { get; set; }
 
         public bool ReadAtNativeFramerate { get; set; }
+
+        /// <summary>
+        /// Gets or sets the tags that are applied to every channel provided by this tuner host.
+        /// Used to group channels (e.g. "IPTV", "SAT") and to filter the live tv views.
+        /// </summary>
+        public string[] Tags { get; set; } = [];
     }
 }

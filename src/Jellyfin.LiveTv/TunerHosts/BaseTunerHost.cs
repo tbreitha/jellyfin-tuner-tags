@@ -59,12 +59,37 @@ namespace Jellyfin.LiveTv.TunerHosts
             var list = await GetChannelsInternal(tuner, cancellationToken).ConfigureAwait(false);
             // logger.LogInformation("Channels from {0}: {1}", tuner.Url, JsonSerializer.SerializeToString(list));
 
+            ApplyTunerTags(tuner, list);
+
             if (!string.IsNullOrEmpty(key) && list.Count > 0)
             {
                 _cache[key] = list;
             }
 
             return list;
+        }
+
+        /// <summary>
+        /// Applies the tags of a tuner host to all of its channels.
+        /// Always assigns an array (possibly empty) so that removed tuner tags are also removed from the channels.
+        /// </summary>
+        /// <param name="tuner">The tuner host.</param>
+        /// <param name="channels">The channels provided by the tuner host.</param>
+        private static void ApplyTunerTags(TunerHostInfo tuner, List<ChannelInfo> channels)
+        {
+            var tunerTags = (tuner.Tags ?? [])
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => t.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            foreach (var channel in channels)
+            {
+                channel.Tags = (channel.Tags ?? [])
+                    .Concat(tunerTags)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
         }
 
         protected virtual IList<TunerHostInfo> GetTunerHosts()

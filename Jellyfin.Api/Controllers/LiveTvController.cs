@@ -131,6 +131,7 @@ public class LiveTvController : BaseJellyfinApiController
     /// <param name="sortOrder">Optional. Sort order.</param>
     /// <param name="enableFavoriteSorting">Optional. Incorporate favorite and like status into channel sorting.</param>
     /// <param name="addCurrentProgram">Optional. Adds current program info to each channel.</param>
+    /// <param name="tags">Optional. Only channels with one of these tags (inherited from their tuner host), pipe delimited.</param>
     /// <response code="200">Available live tv channels returned.</response>
     /// <returns>
     /// An <see cref="OkResult"/> containing the resulting available live tv channels.
@@ -159,7 +160,8 @@ public class LiveTvController : BaseJellyfinApiController
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ItemSortBy[] sortBy,
         [FromQuery] SortOrder? sortOrder,
         [FromQuery] bool enableFavoriteSorting = false,
-        [FromQuery] bool addCurrentProgram = true)
+        [FromQuery] bool addCurrentProgram = true,
+        [FromQuery, ModelBinder(typeof(PipeDelimitedCollectionModelBinder))] string[]? tags = null)
     {
         userId = RequestHelpers.GetUserId(User, userId);
         var dtoOptions = new DtoOptions { Fields = fields }
@@ -183,7 +185,8 @@ public class LiveTvController : BaseJellyfinApiController
                 IsSports = isSports,
                 SortBy = sortBy,
                 SortOrder = sortOrder ?? SortOrder.Ascending,
-                AddCurrentProgram = addCurrentProgram
+                AddCurrentProgram = addCurrentProgram,
+                Tags = tags ?? []
             },
             dtoOptions,
             CancellationToken.None);
@@ -205,6 +208,57 @@ public class LiveTvController : BaseJellyfinApiController
             startIndex,
             channelResult.TotalRecordCount,
             returnArray);
+    }
+
+    /// <summary>
+    /// Restricts the given channel ids to the channels that have one of the given tags.
+    /// </summary>
+    /// <param name="channelIds">The requested channel ids (empty means all channels).</param>
+    /// <param name="userId">The user id.</param>
+    /// <param name="tags">The tags; null or empty means no restriction.</param>
+    /// <returns>The channel ids to query.</returns>
+    private Guid[] RestrictChannelIdsToTags(Guid[] channelIds, Guid userId, string[]? tags)
+    {
+        if (tags is null || tags.Length == 0)
+        {
+            return channelIds;
+        }
+
+        var tagged = _liveTvManager.GetInternalChannels(
+                new LiveTvChannelQuery { UserId = userId, Tags = tags, AddCurrentProgram = false },
+                new DtoOptions(false),
+                CancellationToken.None)
+            .Items.Select(i => i.Id);
+        var result = (channelIds.Length == 0 ? tagged : channelIds.Intersect(tagged)).ToArray();
+
+        // No matching channel: return an id that matches nothing instead of "all channels".
+        return result.Length == 0 ? [Guid.Empty] : result;
+    }
+
+    /// <summary>
+    /// Gets the distinct tags of all live tv channels (inherited from the tuner hosts), e.g. to choose a channel list.
+    /// </summary>
+    /// <param name="userId">Optional. Filter by channels visible to this user.</param>
+    /// <response code="200">Channel tags returned.</response>
+    /// <returns>An <see cref="OkResult"/> containing the sorted list of channel tags.</returns>
+    [HttpGet("ChannelTags")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [Authorize(Policy = Policies.LiveTvAccess)]
+    public ActionResult<string[]> GetLiveTvChannelTags([FromQuery] Guid? userId)
+    {
+        userId = RequestHelpers.GetUserId(User, userId);
+        var channels = _liveTvManager.GetInternalChannels(
+            new LiveTvChannelQuery { UserId = userId.Value, AddCurrentProgram = false },
+            new DtoOptions(false),
+            CancellationToken.None);
+
+        var tags = channels.Items
+            .SelectMany(i => i.Tags ?? [])
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+        return tags;
     }
 
     /// <summary>
@@ -535,6 +589,7 @@ public class LiveTvController : BaseJellyfinApiController
     /// <param name="librarySeriesId">Optional. Filter by library series id.</param>
     /// <param name="fields">Optional. Specify additional fields of information to return in the output.</param>
     /// <param name="enableTotalRecordCount">Retrieve total record count.</param>
+    /// <param name="tags">Optional. Only programs of channels with one of these tags, pipe delimited.</param>
     /// <response code="200">Live tv epgs returned.</response>
     /// <returns>
     /// A <see cref="Task"/> containing a <see cref="OkResult"/> which contains the live tv epgs.
@@ -569,7 +624,8 @@ public class LiveTvController : BaseJellyfinApiController
         [FromQuery] string? seriesTimerId,
         [FromQuery] Guid? librarySeriesId,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ItemFields[] fields,
-        [FromQuery] bool enableTotalRecordCount = true)
+        [FromQuery] bool enableTotalRecordCount = true,
+        [FromQuery, ModelBinder(typeof(PipeDelimitedCollectionModelBinder))] string[]? tags = null)
     {
         userId = RequestHelpers.GetUserId(User, userId);
         var user = userId.IsNullOrEmpty()
@@ -578,7 +634,7 @@ public class LiveTvController : BaseJellyfinApiController
 
         var query = new InternalItemsQuery(user)
         {
-            ChannelIds = channelIds,
+            ChannelIds = RestrictChannelIdsToTags(channelIds, userId.Value, tags),
             HasAired = hasAired,
             IsAiring = isAiring,
             EnableTotalRecordCount = enableTotalRecordCount,
@@ -689,6 +745,7 @@ public class LiveTvController : BaseJellyfinApiController
     /// <param name="fields">Optional. Specify additional fields of information to return in the output.</param>
     /// <param name="enableUserData">Optional. include user data.</param>
     /// <param name="enableTotalRecordCount">Retrieve total record count.</param>
+    /// <param name="tags">Optional. Only programs of channels with one of these tags, pipe delimited.</param>
     /// <response code="200">Recommended epgs returned.</response>
     /// <returns>A <see cref="OkResult"/> containing the queryresult of recommended epgs.</returns>
     [HttpGet("Programs/Recommended")]
@@ -711,7 +768,8 @@ public class LiveTvController : BaseJellyfinApiController
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] Guid[] genreIds,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ItemFields[] fields,
         [FromQuery] bool? enableUserData,
-        [FromQuery] bool enableTotalRecordCount = true)
+        [FromQuery] bool enableTotalRecordCount = true,
+        [FromQuery, ModelBinder(typeof(PipeDelimitedCollectionModelBinder))] string[]? tags = null)
     {
         userId = RequestHelpers.GetUserId(User, userId);
         var user = userId.IsNullOrEmpty()
@@ -720,6 +778,7 @@ public class LiveTvController : BaseJellyfinApiController
 
         var query = new InternalItemsQuery(user)
         {
+            ChannelIds = RestrictChannelIdsToTags([], userId.Value, tags),
             IsAiring = isAiring,
             StartIndex = startIndex,
             Limit = limit,

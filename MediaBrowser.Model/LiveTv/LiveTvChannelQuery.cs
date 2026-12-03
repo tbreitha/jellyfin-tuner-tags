@@ -107,5 +107,10 @@ namespace MediaBrowser.Model.LiveTv
         /// </summary>
         /// <value>The sort order.</value>
         public SortOrder? SortOrder { get; set; }
+
+        /// <summary>
+        /// Gets or sets the tags to filter by (a channel matches if it has any of them).
+        /// </summary>
+        public string[] Tags { get; set; } = [];
     }
 }
