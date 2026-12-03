@@ -1,0 +1,19 @@
+Jellyfin mit Tuner-Tags (eigenständiges Paket)
+==============================================
+Installation:     sudo dpkg -i jellyfin-tuner-tags_<version>_amd64.deb
+Weboberfläche:    http://<server>:8096
+Dienst:           systemctl status|restart jellyfin
+Einstellungen:    /etc/default/jellyfin
+Daten:            /var/lib/jellyfin, /etc/jellyfin, /var/log/jellyfin, /var/cache/jellyfin
+
+Offizielles Jellyfin ersetzen (Daten bleiben erhalten):
+  sudo systemctl stop jellyfin
+  sudo dpkg -r jellyfin jellyfin-server jellyfin-web
+  sudo dpkg -i jellyfin-tuner-tags_<version>_amd64.deb
+
+Entfernen: sudo dpkg -r jellyfin-tuner-tags   (Daten bleiben)
+           sudo dpkg -P jellyfin-tuner-tags   (löscht auch alle Daten!)
+
+Enthalten: Jellyfin-Server mit .NET-Laufzeit, Weboberfläche, jellyfin-ffmpeg (portable),
+fontconfig/freetype/ICU/jemalloc und DejaVu-Schriften (Lizenzen: bundled-libs/).
+Jellyfin ist GPL-2.0; Quellcode: https://github.com/tbreitha/jellyfin-tuner-tags

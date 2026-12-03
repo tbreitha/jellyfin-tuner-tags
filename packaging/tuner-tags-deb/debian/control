@@ -1,0 +1,21 @@
+Package: jellyfin-tuner-tags
+Version: @VERSION@
+Architecture: amd64
+Maintainer: tbreitha <tbreitha@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, zlib1g, passwd
+Conflicts: jellyfin, jellyfin-server, jellyfin-web
+Replaces: jellyfin, jellyfin-server, jellyfin-web
+Provides: jellyfin, jellyfin-server, jellyfin-web
+Section: video
+Priority: optional
+Homepage: https://github.com/tbreitha/jellyfin-tuner-tags
+Description: Jellyfin media server with tuner tags (complete, self-contained)
+ Jellyfin server and web client with the "tuner tags" extension: tuner hosts
+ get tags, their channels inherit them, and live TV can be switched between
+ channel lists.
+ .
+ Self-contained: includes the .NET runtime, the web client, jellyfin-ffmpeg
+ (portable build) and the libraries Jellyfin needs (fontconfig, ICU, jemalloc; OpenSSL only as fallback).
+ Uses the same paths as the official packages and replaces them; existing data
+ in /var/lib/jellyfin and /etc/jellyfin is kept.

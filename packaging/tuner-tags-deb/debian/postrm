@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+[ -d /run/systemd/system ] && systemctl daemon-reload >/dev/null 2>&1 || true
+if [ "$1" = purge ]; then
+  # wie das offizielle Paket: bei --purge alle Daten, Einstellungen, Protokolle und Caches entfernen
+  rm -rf /var/lib/jellyfin /etc/jellyfin /var/log/jellyfin /var/cache/jellyfin
+  userdel jellyfin >/dev/null 2>&1 || true
+  groupdel jellyfin >/dev/null 2>&1 || true
+fi
+exit 0
