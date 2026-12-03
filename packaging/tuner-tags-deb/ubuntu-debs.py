@@ -12,9 +12,18 @@ SCHLUESSEL = "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
 BEREICHE = ("main", "universe")
 
 
-def laden(url):
-    with urllib.request.urlopen(url, timeout=60) as r:
-        return r.read()
+def laden(url, versuche=4):
+    """Lädt eine Datei; bei Zeitüberschreitung/Netzfehler bis zu 4 Versuche mit Pause."""
+    import time
+    for n in range(1, versuche + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=90) as r:
+                return r.read()
+        except Exception as fehler:  # noqa: BLE001 – Netzwerkfehler aller Art erneut versuchen
+            if n == versuche:
+                raise
+            print(f"Download-Versuch {n} fehlgeschlagen ({fehler}), neuer Versuch …", file=sys.stderr)
+            time.sleep(5 * n)
 
 
 def sha256(daten):
