@@ -7,6 +7,8 @@
 # Aufruf: packaging/tuner-tags-deb/baue-deb.sh [basis]
 #   Umgebung: REV=<n> Paketrevision (Standard 1), WEB_NEU=1 Weboberfläche neu bauen,
 #             ARBEIT=<ordner> für Zwischenstände/Cache/Ausgabe (Standard: <basis>/..)
+#             ABLAGE=<ordner> zusätzliche Ablage des fertigen Pakets (Standard: /mnt/data/Software/jellyfin-tuner-tags,
+#                    falls vorhanden; ABLAGE=- schaltet ab). Vorhandene Dateien werden nie überschrieben.
 # Ergebnis: $ARBEIT/deb-out/jellyfin-tuner-tags_<version>_amd64.deb  →  Installation: dpkg -i <datei>
 set -euo pipefail
 HIER="$(cd "$(dirname "$0")" && pwd)"
@@ -23,6 +25,11 @@ BAU="$ARBEIT/deb-build"; CACHE="$ARBEIT/cache"; AUS="$ARBEIT/deb-out"
 JF_VER="$(grep -oP 'AssemblyVersion\("\K[0-9]+\.[0-9]+\.[0-9]+' "$SRV/SharedVersion.cs")"
 VERSION="${JF_VER}+tunertags${REV}"
 echo ">> Paketversion $VERSION"
+ABLAGE="${ABLAGE:-/mnt/data/Software/jellyfin-tuner-tags}"
+[ "$ABLAGE" = - ] || [ -d "$ABLAGE" ] || ABLAGE=-
+if [ "$ABLAGE" != - ] && [ -e "$ABLAGE/jellyfin-tuner-tags_${VERSION}_amd64.deb" ]; then
+  echo "Revision $REV liegt schon in $ABLAGE – bitte REV erhöhen (nichts wird überschrieben)."; exit 1
+fi
 for w in dotnet node npm python3 curl gpgv dpkg-deb xz; do command -v $w >/dev/null || { echo "fehlt: $w"; exit 1; }; done
 rm -rf "$BAU"; mkdir -p "$BAU" "$AUS" "$CACHE/debs"
 WURZEL="$BAU/root"
@@ -104,3 +111,7 @@ DEB="$AUS/jellyfin-tuner-tags_${VERSION}_amd64.deb"
 dpkg-deb --root-owner-group -Zxz --build "$WURZEL" "$DEB" >/dev/null
 ( cd "$AUS" && sha256sum "$(basename "$DEB")" > "$(basename "$DEB").sha256" )
 echo ">> fertig: $DEB ($(du -h "$DEB" | cut -f1))"
+if [ "$ABLAGE" != - ]; then
+  cp -n "$DEB" "$DEB.sha256" "$ABLAGE/" && ( cd "$ABLAGE" && sha256sum -c --quiet "$(basename "$DEB").sha256" ) \
+    && echo ">> abgelegt: $ABLAGE/$(basename "$DEB")"
+fi
