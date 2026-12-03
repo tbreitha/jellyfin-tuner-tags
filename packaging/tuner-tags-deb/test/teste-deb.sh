@@ -2,6 +2,7 @@
 # Installationstests für das .deb auf einem Docker-Host (Standard: LXC 1022 per SSH):
 #  1) dpkg -i auf nackten Ubuntu-Images 22.04 / 24.04 / rolling – Server, Web, FFmpeg, Deinstallation
 #  2) echtes systemd (24.04): Dienst aktiv, Standard-Theme, Neustart, Aktualisierung, purge
+# Danach werden die Test-Images auf dem Docker-Host wieder gelöscht.
 # Aufruf: test/teste-deb.sh <paket.deb> [ssh-ziel]
 set -euo pipefail
 DEB="$(readlink -f "$1")"; ZIEL="${2:-root@192.168.178.22}"; HIER="$(cd "$(dirname "$0")" && pwd)"
@@ -21,4 +22,7 @@ docker rm -f jf-sd >/dev/null 2>&1 || true
 docker run -d --name jf-sd --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v $R/deb:/deb:ro -v $R/systemd-test.sh:/s.sh:ro --tmpfs /run --tmpfs /run/lock jf-systemd-test >/dev/null
 sleep 6; docker exec jf-sd bash /s.sh; docker rm -f jf-sd >/dev/null
 rm -rf $R
+# Docker-Host sauber hinterlassen: nur die Test-Images entfernen (andere Dienste bleiben unberührt)
+docker rmi jf-systemd-test ubuntu:22.04 ubuntu:24.04 ubuntu:rolling >/dev/null 2>&1 || true
+docker builder prune -f >/dev/null 2>&1 || true
 SKRIPT
