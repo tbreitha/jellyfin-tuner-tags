@@ -103,19 +103,28 @@ fun showChannelListChooser(context: Context, channelLists: ChannelLists, tags: L
  * und Fortschritt; oben Senderliste, Guide, Multiview und die klassische Übersicht.
  */
 class ChannelsFragment : Fragment() {
+	/** Zählt jedes Wiedersichtbarwerden (z. B. Zurück aus der Wiedergabe) – dann Fokus neu setzen. */
+	private val resumeTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+	override fun onResume() {
+		super.onResume()
+		resumeTick.value += 1
+	}
+
 	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?) = content {
 		val folder = remember {
 			arguments?.getString(Extras.Folder)?.let { runCatching { Json.decodeFromString<BaseItemDto>(it) }.getOrNull() }
 		}
 		Column(Modifier.fillMaxSize()) {
 			MainToolbar(MainToolbarActiveButton.LiveTv)
-			ChannelsScreen(folder)
+			ChannelsScreen(folder, resumeTick)
 		}
 	}
 }
 
 @Composable
-private fun ChannelsScreen(folder: BaseItemDto?) {
+private fun ChannelsScreen(folder: BaseItemDto?, resumeTick: kotlinx.coroutines.flow.StateFlow<Int>) {
+	val tick by resumeTick.collectAsState()
 	val api = koinInject<ApiClient>()
 	val channelLists = koinInject<ChannelLists>()
 	val navigation = koinInject<NavigationRepository>()
@@ -138,8 +147,11 @@ private fun ChannelsScreen(folder: BaseItemDto?) {
 	}
 
 	// Kanäle der gewählten Liste; EPG jede Minute aktualisieren
-	LaunchedEffect(selected) {
-		channels = null
+	// zuletzt behandelte Rückkehr (kein Schlüssel des Fokus-Effekts, sonst bricht er sich selbst ab)
+	var handledTick by remember { mutableStateOf(-1) }
+
+	// bei Listenwechsel und bei jeder Rückkehr sofort neu laden (zuletzt gesehener Sender), danach jede Minute
+	LaunchedEffect(selected, tick) {
 		while (true) {
 			val loaded = withContext(Dispatchers.IO) {
 				runCatching {
@@ -157,20 +169,25 @@ private fun ChannelsScreen(folder: BaseItemDto?) {
 		}
 	}
 
-	// Fokus beim Öffnen/Zurückkommen auf den zuletzt abgespielten Sender (sonst den ersten)
-	var focusedOnce by remember { mutableStateOf(false) }
-	val target = remember(channels) {
-		channels?.indexOfFirst { it.id.toString() == channelLists.lastChannelId }?.takeIf { it >= 0 } ?: 0
-	}
-	LaunchedEffect(channels) {
-		if (!focusedOnce && !channels.isNullOrEmpty()) {
-			focusedOnce = true
-			gridState.scrollToItem(target)
-			// das Element muss erst gezeichnet sein
-			repeat(10) {
-				withFrameNanos { }
-				if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
-			}
+	// Fokus beim Öffnen und bei jeder Rückkehr (Zurück aus der Wiedergabe) auf den zuletzt gesehenen Sender:
+	// laut Server (auch wenn im Player umgeschaltet wurde), sonst der zuletzt hier gestartete, sonst der erste
+	var target by remember { mutableStateOf(0) }
+	LaunchedEffect(channels, tick) {
+		val list = channels
+		if (handledTick == tick || list.isNullOrEmpty()) return@LaunchedEffect
+		handledTick = tick
+		val recent = LocalDateTime.now().minusHours(12)
+		val byServer = list.withIndex()
+			.filter { (_, c) -> c.userData?.lastPlayedDate?.isAfter(recent) == true }
+			.maxByOrNull { (_, c) -> c.userData?.lastPlayedDate!! }?.index
+		val byApp = list.indexOfFirst { it.id.toString() == channelLists.lastChannelId }.takeIf { it >= 0 }
+		target = byServer ?: byApp ?: 0
+		gridState.scrollToItem(target)
+		// nach dem Wiederaufbau setzt die App den Fokus selbst auf die Leiste – kurz warten, dann übernehmen
+		repeat(20) {
+			withFrameNanos { }
+			delay(50)
+			if (runCatching { first.requestFocus() }.isSuccess && it >= 5) return@LaunchedEffect
 		}
 	}
 
