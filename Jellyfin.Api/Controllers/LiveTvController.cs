@@ -17,6 +17,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Common.Api;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
@@ -51,6 +52,7 @@ public class LiveTvController : BaseJellyfinApiController
     private readonly IMediaSourceManager _mediaSourceManager;
     private readonly ITranscodeManager _transcodeManager;
     private readonly ISchedulesDirectService _schedulesDirectService;
+    private readonly IConfigurationManager _configurationManager;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="LiveTvController"/> class.
@@ -66,6 +68,7 @@ public class LiveTvController : BaseJellyfinApiController
     /// <param name="mediaSourceManager">Instance of the <see cref="IMediaSourceManager"/> interface.</param>
     /// <param name="transcodeManager">Instance of the <see cref="ITranscodeManager"/> interface.</param>
     /// <param name="schedulesDirectService">Instance of the <see cref="ISchedulesDirectService"/> interface.</param>
+    /// <param name="configurationManager">Instance of the <see cref="IConfigurationManager"/> interface.</param>
     public LiveTvController(
         ILiveTvManager liveTvManager,
         IGuideManager guideManager,
@@ -77,7 +80,8 @@ public class LiveTvController : BaseJellyfinApiController
         IDtoService dtoService,
         IMediaSourceManager mediaSourceManager,
         ITranscodeManager transcodeManager,
-        ISchedulesDirectService schedulesDirectService)
+        ISchedulesDirectService schedulesDirectService,
+        IConfigurationManager configurationManager)
     {
         _liveTvManager = liveTvManager;
         _guideManager = guideManager;
@@ -90,6 +94,7 @@ public class LiveTvController : BaseJellyfinApiController
         _mediaSourceManager = mediaSourceManager;
         _transcodeManager = transcodeManager;
         _schedulesDirectService = schedulesDirectService;
+        _configurationManager = configurationManager;
     }
 
     /// <summary>
@@ -252,9 +257,17 @@ public class LiveTvController : BaseJellyfinApiController
             new DtoOptions(false),
             CancellationToken.None);
 
-        var tags = channels.Items
+        // Only tags configured on tuner hosts. Jellyfin itself adds tags such as "Kids" to channels
+        // (from guide categories); those are not tuner tags and must not show up as channel lists.
+        var tunerTags = ((LiveTvOptions)_configurationManager.GetConfiguration("livetv")).TunerHosts
             .SelectMany(i => i.Tags ?? [])
             .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var tags = channels.Items
+            .SelectMany(i => i.Tags ?? [])
+            .Where(t => !string.IsNullOrWhiteSpace(t) && tunerTags.Contains(t))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
