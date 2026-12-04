@@ -1,0 +1,24 @@
+# Jellyfin mit Tuner-Tags – Beispiel für docker compose / Komodo.
+# Image: aus baue-image.sh (lokal) bzw. per "docker load" aus der Datei auf dem NAS.
+services:
+  jellyfin:
+    image: jellyfin-tuner-tags:latest
+    container_name: jellyfin
+    pull_policy: never            # lokales Image, nicht aus einer Registry holen
+    restart: unless-stopped
+    # user: "1000:1000"          # optional: als normaler Benutzer laufen (Ordner müssen ihm gehören)
+    environment:
+      - TZ=Europe/Berlin
+      # - JELLYFIN_PublishedServerUrl=https://jellyfin.example.org
+    ports:
+      - "8096:8096/tcp"           # Weboberfläche
+      - "7359:7359/udp"           # Server-Suche im LAN (optional)
+    volumes:
+      - ./config:/config          # Datenbank, Einstellungen, Logs, Metadaten
+      - ./cache:/cache            # Zwischenspeicher (darf verloren gehen)
+      - /pfad/zu/medien:/media:ro # eigene Medienordner
+    # Hardware-Transkodierung (Intel/AMD, VA-API/QSV) – optional:
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "993"                   # GID der Gruppe "render" auf dem Host (getent group render)
