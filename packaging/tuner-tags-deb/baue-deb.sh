@@ -9,6 +9,8 @@
 #             ARBEIT=<ordner> für Zwischenstände/Cache/Ausgabe (Standard: <basis>/..)
 #             ABLAGE=<ordner> zusätzliche Ablage des fertigen Pakets (Standard: /mnt/data/Software/jellyfin-tuner-tags,
 #                    falls vorhanden; ABLAGE=- schaltet ab). Vorhandene Dateien werden nie überschrieben.
+#             DOCKER=0 kein Docker-Image bauen (Standard: bauen, wenn Docker nutzbar ist –
+#                    ../tuner-tags-docker/baue-image.sh, Image-Datei landet ebenfalls in ABLAGE)
 # Ergebnis: $ARBEIT/deb-out/jellyfin-tuner-tags_<version>_amd64.deb  →  Installation: dpkg -i <datei>
 set -euo pipefail
 HIER="$(cd "$(dirname "$0")" && pwd)"
@@ -114,4 +116,16 @@ echo ">> fertig: $DEB ($(du -h "$DEB" | cut -f1))"
 if [ "$ABLAGE" != - ]; then
   cp -n "$DEB" "$DEB.sha256" "$ABLAGE/" && ( cd "$ABLAGE" && sha256sum -c --quiet "$(basename "$DEB").sha256" ) \
     && echo ">> abgelegt: $ABLAGE/$(basename "$DEB")"
+fi
+
+# Docker-Image aus demselben Paket (gleicher Stand wie das .deb)
+if [ "${DOCKER:-1}" != 0 ]; then
+  if docker info >/dev/null 2>&1; then
+    if ! ABLAGE="$ABLAGE" "$HIER/../tuner-tags-docker/baue-image.sh" "$DEB" >"$BAU/docker.log" 2>&1; then
+      tail -20 "$BAU/docker.log"; echo "Docker-Image fehlgeschlagen (Log: $BAU/docker.log)"; exit 1
+    fi
+    grep '^>>' "$BAU/docker.log"
+  else
+    echo ">> Docker nicht nutzbar – kein Image gebaut (DOCKER=0 blendet diesen Hinweis aus)"
+  fi
 fi
