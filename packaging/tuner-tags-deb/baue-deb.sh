@@ -19,6 +19,10 @@ ARBEIT="${ARBEIT:-$(cd "$BASIS/.." && pwd)}"
 REV="${REV:-1}"
 FFMPEG_VER="8.1.3-2"
 FFMPEG_SHA="1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6"
+# libva für das portable FFmpeg (braucht >= 2.22, z. B. vaMapBuffer2; Ubuntu 24.04 hat 2.20 -> VAAPI brach ab).
+# Aus dem offiziellen jellyfin-ffmpeg8-Paket für jammy (glibc 2.34), Prüfsumme aus der signierten Jellyfin-Paketquelle.
+LIBVA_DEB="jellyfin-ffmpeg8_8.1.3-2-jammy_amd64.deb"
+LIBVA_SHA="48ed3742040dda6ec1d0189a049366a851d4f9ea979a3b02b1ee0ef1758329c6"
 LIB_SUITE="jammy"   # Ubuntu 22.04 = älteste unterstützte Version → Bibliotheken laufen auch auf neueren
 LIB_PAKETE="libfontconfig1 libfreetype6 libpng16-16 libexpat1 libbrotli1 libuuid1 libicu70 libjemalloc2 libssl3 fonts-dejavu-core"
 
@@ -52,6 +56,11 @@ FF="$CACHE/jellyfin-ffmpeg_${FFMPEG_VER}_portable_linux64-gpl.tar.xz"
 [ -f "$FF" ] || curl -fsSL -o "$FF" "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v${FFMPEG_VER}/jellyfin-ffmpeg_${FFMPEG_VER}_portable_linux64-gpl.tar.xz"
 echo "$FFMPEG_SHA  $FF" | sha256sum -c --quiet
 
+echo ">> libva aus $LIBVA_DEB"
+LV="$CACHE/$LIBVA_DEB"
+[ -f "$LV" ] || curl -fsSL -o "$LV" "https://repo.jellyfin.org/ubuntu/pool/main/j/jellyfin-ffmpeg/$LIBVA_DEB"
+echo "$LIBVA_SHA  $LV" | sha256sum -c --quiet
+
 echo ">> Bibliotheken aus Ubuntu $LIB_SUITE (Signatur + SHA256 geprüft)"
 python3 "$HIER/ubuntu-debs.py" "$LIB_SUITE" "$CACHE/debs" $LIB_PAKETE > "$BAU/debs.txt"
 mkdir -p "$BAU/x"
@@ -66,6 +75,11 @@ for l in libfontconfig.so.1 libfreetype.so.6 libpng16.so.16 libexpat.so.1 libbro
   cp -L "$q" "$BAU/libs/lib/$l"
 done
 for l in libssl.so.3 libcrypto.so.3; do q="$(finde "$l")"; cp -L "$q" "$BAU/libs/lib-ssl/$l"; done
+mkdir -p "$BAU/x/libva" && dpkg-deb -x "$LV" "$BAU/x/libva"
+for l in libva.so.2 libva-drm.so.2; do
+  cp -L "$BAU/x/libva/usr/lib/jellyfin-ffmpeg/lib/$l" "$BAU/libs/lib/$l" || { echo "libva fehlt: $l"; exit 1; }
+done
+mkdir -p "$BAU/libs/copyright/libva" && cp "$BAU/x/libva/usr/share/doc/jellyfin-ffmpeg8/copyright" "$BAU/libs/copyright/libva/" 2>/dev/null || true
 cp "$BAU"/x/fonts-dejavu-core/usr/share/fonts/truetype/dejavu/*.ttf "$BAU/libs/fonts/"
 for p in $LIB_PAKETE; do
   mkdir -p "$BAU/libs/copyright/$p"; cp "$BAU/x/$p/usr/share/doc/$p/copyright" "$BAU/libs/copyright/$p/" 2>/dev/null || true

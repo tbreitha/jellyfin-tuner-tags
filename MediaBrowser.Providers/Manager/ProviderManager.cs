@@ -24,6 +24,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.LiveTv;
 using MediaBrowser.Controller.Lyrics;
 using MediaBrowser.Controller.MediaSegments;
 using MediaBrowser.Controller.Providers;
@@ -257,9 +258,35 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <inheritdoc/>
-        public Task SaveImage(BaseItem item, Stream source, string mimeType, ImageType type, int? imageIndex, CancellationToken cancellationToken)
+        public async Task SaveImage(BaseItem item, Stream source, string mimeType, ImageType type, int? imageIndex, CancellationToken cancellationToken)
         {
-            return new ImageSaver(_configurationManager, _libraryMonitor, _fileSystem, _logger).SaveImage(item, source, mimeType, type, imageIndex, cancellationToken);
+            // Tuner tags: store guide program images in card size instead of full size
+            if (item is LiveTvProgram)
+            {
+                var buffer = new MemoryStream();
+                await using (buffer.ConfigureAwait(false))
+                {
+                    await source.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+                    buffer.Position = 0;
+                    var small = ProgramImageShrinker.Shrink(buffer);
+                    if (small is not null)
+                    {
+                        await using (small.ConfigureAwait(false))
+                        {
+                            await new ImageSaver(_configurationManager, _libraryMonitor, _fileSystem, _logger)
+                                .SaveImage(item, small, "image/jpeg", type, imageIndex, cancellationToken).ConfigureAwait(false);
+                            return;
+                        }
+                    }
+
+                    buffer.Position = 0;
+                    await new ImageSaver(_configurationManager, _libraryMonitor, _fileSystem, _logger)
+                        .SaveImage(item, buffer, mimeType, type, imageIndex, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+            }
+
+            await new ImageSaver(_configurationManager, _libraryMonitor, _fileSystem, _logger).SaveImage(item, source, mimeType, type, imageIndex, cancellationToken).ConfigureAwait(false);
         }
 
         /// <inheritdoc/>
