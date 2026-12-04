@@ -68,5 +68,10 @@ public enum PreferenceKind
     /// <summary>
     /// A list of allowed tags.
     /// </summary>
-    AllowedTags = 12
+    AllowedTags = 12,
+
+    /// <summary>
+    /// A list of live tv channel tags (tuner host tags) the user may see; empty means all.
+    /// </summary>
+    AllowedLiveTvTags = 13
 }

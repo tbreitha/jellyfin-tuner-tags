@@ -118,6 +118,20 @@ namespace Jellyfin.LiveTv
 
             var topFolder = GetInternalLiveTvFolder(cancellationToken);
 
+            // Channel lists allowed for this user (tuner host tags); empty = all channels.
+            var tags = query.Tags ?? [];
+            var allowedTags = user is null ? [] : user.GetPreference(PreferenceKind.AllowedLiveTvTags);
+            if (allowedTags.Length > 0)
+            {
+                tags = tags.Length == 0
+                    ? allowedTags
+                    : tags.Where(t => allowedTags.Contains(t, StringComparer.OrdinalIgnoreCase)).ToArray();
+                if (tags.Length == 0)
+                {
+                    return new QueryResult<BaseItem>();
+                }
+            }
+
             var internalQuery = new InternalItemsQuery(user)
             {
                 IsMovie = query.IsMovie,
@@ -129,7 +143,7 @@ namespace Jellyfin.LiveTv
                 TopParentIds = [topFolder.Id],
                 IsFavorite = query.IsFavorite,
                 IsLiked = query.IsLiked,
-                Tags = query.Tags ?? [],
+                Tags = tags,
                 StartIndex = query.StartIndex,
                 Limit = query.Limit,
                 DtoOptions = dtoOptions

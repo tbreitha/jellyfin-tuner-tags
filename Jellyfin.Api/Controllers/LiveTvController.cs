@@ -13,6 +13,7 @@ using Jellyfin.Api.Extensions;
 using Jellyfin.Api.Helpers;
 using Jellyfin.Api.ModelBinders;
 using Jellyfin.Api.Models.LiveTvDtos;
+using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
@@ -226,7 +227,13 @@ public class LiveTvController : BaseJellyfinApiController
     {
         if (tags is null || tags.Length == 0)
         {
-            return channelIds;
+            // User restricted to certain channel lists: programs only from those channels.
+            var user = userId.IsEmpty() ? null : _userManager.GetUserById(userId);
+            tags = user is null ? [] : user.GetPreference(PreferenceKind.AllowedLiveTvTags);
+            if (tags.Length == 0)
+            {
+                return channelIds;
+            }
         }
 
         var tagged = _liveTvManager.GetInternalChannels(

@@ -117,6 +117,12 @@ namespace MediaBrowser.Model.Users
 
         public string[] AllowedTags { get; set; }
 
+        /// <summary>
+        /// Gets or sets the live tv channel lists (tuner host tags) the user may see. Empty means all channels.
+        /// Null (not sent by the client) keeps the stored value.
+        /// </summary>
+        public string[] AllowedLiveTvTags { get; set; }
+
         public bool EnableUserPreferenceAccess { get; set; }
 
         public AccessSchedule[] AccessSchedules { get; set; }
