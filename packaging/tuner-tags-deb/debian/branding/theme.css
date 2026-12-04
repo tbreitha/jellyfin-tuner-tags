@@ -2,7 +2,6 @@
    KoWeCo – Jellyfin-Theme passend zur Homepage (www.koweco.de)
    Nachtblau + Glas, Akzent Orange, zweiter Akzent Türkis, runde Karten mit sanftem Zoom.
    Keine externen Abrufe (Schrift: Jellyfins eigene Noto Sans).
-   Quelle: ~/work/jellyfin/theme/koweco.css  ·  einspielen: ~/work/jellyfin/theme/einspielen.sh
    ===================================================================================== */
 :root {
   --kw-bg: 8 13 26;            /* Grund (Nachtblau) */
