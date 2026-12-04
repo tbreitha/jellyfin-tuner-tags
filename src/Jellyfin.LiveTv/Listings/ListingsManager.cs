@@ -292,6 +292,10 @@ public class ListingsManager : IListingsManager
     {
         var epgChannels = await GetEpgChannels(provider, info, enableCache, cancellationToken).ConfigureAwait(false);
 
+        var preferEpgImages = _config.GetLiveTvConfiguration().TunerHosts
+            .Where(i => !string.IsNullOrEmpty(i.Id))
+            .ToDictionary(i => i.Id, i => i.PreferEpgChannelImages, StringComparer.OrdinalIgnoreCase);
+
         foreach (var tunerChannel in tunerChannels)
         {
             var epgChannel = GetEpgChannelFromTunerChannel(info.ChannelMappings, tunerChannel, epgChannels);
@@ -300,7 +304,13 @@ public class ListingsManager : IListingsManager
                 continue;
             }
 
-            if (!string.IsNullOrWhiteSpace(epgChannel.ImageUrl))
+            // keep the tuner's own image unless the tuner prefers guide images (unknown tuner: old behaviour)
+            var keepTunerImage = !string.IsNullOrWhiteSpace(tunerChannel.ImageUrl)
+                && tunerChannel.TunerHostId is not null
+                && preferEpgImages.TryGetValue(tunerChannel.TunerHostId, out var preferEpg)
+                && !preferEpg;
+
+            if (!string.IsNullOrWhiteSpace(epgChannel.ImageUrl) && !keepTunerImage)
             {
                 tunerChannel.ImageUrl = epgChannel.ImageUrl;
             }

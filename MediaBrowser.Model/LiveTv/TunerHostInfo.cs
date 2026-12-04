@@ -52,5 +52,12 @@ namespace MediaBrowser.Model.LiveTv
         /// Used to group channels (e.g. "IPTV", "SAT") and to filter the live tv views.
         /// </summary>
         public string[] Tags { get; set; } = [];
+
+        /// <summary>
+        /// Gets or sets a value indicating whether channel images from the guide data replace the images
+        /// provided by this tuner (e.g. tvg-logo of a M3U list). If false, guide images are only used
+        /// for channels without an own image.
+        /// </summary>
+        public bool PreferEpgChannelImages { get; set; }
     }
 }
