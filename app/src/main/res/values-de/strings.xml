@@ -699,4 +699,13 @@
     <string name="truehd_atmos">TrueHD Atmos</string>
     <string name="bitstream_dts">Bitstream Digital Theater System</string>
     <string name="lbl_3d">3D</string>
+    <string name="tt_live_tv">Live TV</string>
+    <string name="tt_multiview">Multiview</string>
+    <string name="tt_all_channels">Alle Sender</string>
+    <string name="tt_choose_channel_list">Senderliste wählen</string>
+    <string name="tt_channel_list_button">Liste: %1$s</string>
+    <string name="tt_multiview_choose_channel">Sender wählen</string>
+    <string name="tt_multiview_hint">◀ ▶ Bild wählen · OK Sender wählen · Zurück beenden</string>
+    <string name="tt_multiview_error">Sender lässt sich nicht abspielen</string>
+    <string name="tt_multiview_loading">Sender wird geöffnet …</string>
 </resources>

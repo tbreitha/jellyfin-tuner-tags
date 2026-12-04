@@ -454,15 +454,35 @@ fun ItemRowAdapter.retrieveLiveTvChannels(
 	startIndex: Int,
 	batchSize: Int
 ) {
+	// Senderliste (Tuner-Tag) gewählt: alle Kanäle auf einmal laden und filtern (keine Seiten)
+	val channelLists = org.koin.java.KoinJavaComponent.get<org.jellyfin.androidtv.tt.ChannelLists>(org.jellyfin.androidtv.tt.ChannelLists::class.java)
+	val tag = channelLists.selected.value
+	if (tag.isNotBlank() && startIndex > 0) {
+		notifyRetrieveFinished()
+		return
+	}
+
 	ProcessLifecycleOwner.get().lifecycleScope.launch {
 		runCatching {
 			val response = withContext(Dispatchers.IO) {
-				api.liveTvApi.getLiveTvChannels(
-					query.copy(
-						startIndex = startIndex,
-						limit = batchSize,
-					)
-				).content
+				if (tag.isBlank()) {
+					api.liveTvApi.getLiveTvChannels(
+						query.copy(
+							startIndex = startIndex,
+							limit = batchSize,
+						)
+					).content
+				} else {
+					val all = api.liveTvApi.getLiveTvChannels(
+						query.copy(
+							startIndex = 0,
+							limit = null,
+							fields = query.fields.orEmpty() + org.jellyfin.sdk.model.api.ItemFields.TAGS,
+						)
+					).content
+					val filtered = channelLists.filter(all.items, tag)
+					all.copy(items = filtered, totalRecordCount = filtered.size)
+				}
 			}
 
 			totalItems = response.totalRecordCount

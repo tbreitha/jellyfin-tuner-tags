@@ -31,6 +31,7 @@ fun BaseItemDto.copyWithLastPlayedDate(
 fun loadLiveTvChannels(fragment: Fragment, callback: (channels: Collection<BaseItemDto>?) -> Unit) {
 	val liveTvPreferences by fragment.inject<LiveTvPreferences>()
 	val api by fragment.inject<ApiClient>()
+	val channelLists by fragment.inject<org.jellyfin.androidtv.tt.ChannelLists>()
 
 	fragment.lifecycleScope.launch {
 		val sortDatePlayed =
@@ -43,7 +44,8 @@ fun loadLiveTvChannels(fragment: Fragment, callback: (channels: Collection<BaseI
 					enableFavoriteSorting = liveTvPreferences[LiveTvPreferences.favsAtTop],
 					sortBy = if (sortDatePlayed) setOf(ItemSortBy.DATE_PLAYED) else setOf(ItemSortBy.SORT_NAME),
 					sortOrder = if (sortDatePlayed) SortOrder.DESCENDING else SortOrder.ASCENDING,
-				).content.items
+					fields = setOf(org.jellyfin.sdk.model.api.ItemFields.TAGS),
+				).content.items.let { channelLists.filter(it) }
 			}
 		}.fold(
 			onSuccess = { channels -> callback(channels) },

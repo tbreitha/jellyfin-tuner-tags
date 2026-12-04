@@ -80,6 +80,7 @@ val appModule = module {
 	// SDK
 	single(defaultDeviceInfo) { androidDevice(get()) }
 	single { OkHttpFactory() }
+	single { org.jellyfin.androidtv.tt.ChannelLists(androidContext()) }
 	single { HttpClientOptions() }
 	single {
 		createJellyfin {
