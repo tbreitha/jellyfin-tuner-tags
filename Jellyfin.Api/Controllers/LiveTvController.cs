@@ -282,6 +282,49 @@ public class LiveTvController : BaseJellyfinApiController
     }
 
     /// <summary>
+    /// Gets fallback channels for a live tv channel: the same channel (by name) from other channel lists,
+    /// used by clients when playback of the channel fails. Empty when channel failover is disabled.
+    /// </summary>
+    /// <param name="channelId">Channel id.</param>
+    /// <param name="userId">Optional. Only channels visible to this user.</param>
+    /// <response code="200">Fallback channel ids returned (best first).</response>
+    /// <returns>An <see cref="OkResult"/> containing the channel ids.</returns>
+    [HttpGet("Channels/{channelId}/Fallbacks")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [Authorize(Policy = Policies.LiveTvAccess)]
+    public ActionResult<Guid[]> GetChannelFallbacks([FromRoute, Required] Guid channelId, [FromQuery] Guid? userId)
+    {
+        var options = (LiveTvOptions)_configurationManager.GetConfiguration("livetv");
+        if (!options.EnableChannelFailover)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        var tunerTags = options.TunerHosts.SelectMany(i => i.Tags ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        userId = RequestHelpers.GetUserId(User, userId);
+        var channels = _liveTvManager.GetInternalChannels(
+            new LiveTvChannelQuery { UserId = userId.Value, AddCurrentProgram = false },
+            new DtoOptions(false),
+            CancellationToken.None).Items;
+
+        var current = channels.FirstOrDefault(i => i.Id.Equals(channelId)) ?? _libraryManager.GetItemById(channelId);
+        var key = ChannelFailover.Key(current?.Name);
+        if (current is null || key.Length == 0)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        var currentTags = (current.Tags ?? []).Where(tunerTags.Contains).ToArray();
+        return channels
+            .Where(i => !i.Id.Equals(channelId) && string.Equals(ChannelFailover.Key(i.Name), key, StringComparison.Ordinal))
+            // channels from another list (other tuner tags) first
+            .OrderBy(i => (i.Tags ?? []).Intersect(currentTags, StringComparer.OrdinalIgnoreCase).Any() ? 1 : 0)
+            .Select(i => i.Id)
+            .ToArray();
+    }
+
+    /// <summary>
     /// Gets a live tv channel.
     /// </summary>
     /// <param name="channelId">Channel id.</param>

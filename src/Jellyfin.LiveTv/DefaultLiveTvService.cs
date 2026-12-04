@@ -476,6 +476,68 @@ namespace Jellyfin.LiveTv
                 return result;
             }
 
+            try
+            {
+                return await OpenOnTunerHosts(channelId, streamId, currentLiveStreams, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && _config.GetLiveTvConfiguration().EnableChannelFailover)
+            {
+                foreach (var alternative in await GetFailoverChannels(channelId, cancellationToken).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        _logger.LogWarning(
+                            "Channel {ChannelId} could not be opened ({Message}) - trying {Name} ({AlternativeId}) on another tuner",
+                            channelId,
+                            ex.Message,
+                            alternative.Name,
+                            alternative.Id);
+                        return await OpenOnTunerHosts(alternative.Id, null, currentLiveStreams, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception altEx) when (altEx is not OperationCanceledException)
+                    {
+                        _logger.LogWarning("Fallback channel {AlternativeId} failed as well: {Message}", alternative.Id, altEx.Message);
+                    }
+                }
+
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Same channel (by name, see <see cref="ChannelFailover.Key"/>) on the other tuner hosts.
+        /// </summary>
+        private async Task<List<ChannelInfo>> GetFailoverChannels(string channelId, CancellationToken cancellationToken)
+        {
+            var all = new List<ChannelInfo>();
+            foreach (var hostInstance in _tunerHostManager.TunerHosts)
+            {
+                try
+                {
+                    all.AddRange(await hostInstance.GetChannels(true, cancellationToken).ConfigureAwait(false));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Error getting channels for failover");
+                }
+            }
+
+            var current = all.FirstOrDefault(i => string.Equals(i.Id, channelId, StringComparison.OrdinalIgnoreCase));
+            var key = ChannelFailover.Key(current?.Name);
+            if (current is null || key.Length == 0)
+            {
+                return [];
+            }
+
+            return all
+                .Where(i => !string.Equals(i.TunerHostId, current.TunerHostId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(ChannelFailover.Key(i.Name), key, StringComparison.Ordinal))
+                .ToList();
+        }
+
+        private async Task<ILiveStream> OpenOnTunerHosts(string channelId, string streamId, List<ILiveStream> currentLiveStreams, CancellationToken cancellationToken)
+        {
+            ILiveStream result;
             foreach (var hostInstance in _tunerHostManager.TunerHosts)
             {
                 try

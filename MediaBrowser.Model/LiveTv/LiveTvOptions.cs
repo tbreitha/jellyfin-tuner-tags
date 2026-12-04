@@ -17,6 +17,12 @@ namespace MediaBrowser.Model.LiveTv
 
         public int? GuideDays { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether a channel that cannot be opened falls back to the
+        /// same channel (by name) on another tuner host, e.g. IPTV -> SAT.
+        /// </summary>
+        public bool EnableChannelFailover { get; set; }
+
         public string RecordingPath { get; set; }
 
         public string MovieRecordingPath { get; set; }
