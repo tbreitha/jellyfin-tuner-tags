@@ -30,6 +30,11 @@ class ChannelLists(context: Context) {
 	/** Wurde auf diesem Gerät schon einmal eine Liste gewählt (auch "alle")? */
 	val hasChosen: Boolean get() = prefs.contains(KEY_SELECTED)
 
+	/** Zuletzt aus der Kanalansicht abgespielter Sender (für den Fokus beim Zurückkommen). */
+	var lastChannelId: String?
+		get() = prefs.getString(KEY_LAST_CHANNEL, null)
+		set(value) { prefs.edit().putString(KEY_LAST_CHANNEL, value).apply() }
+
 	fun select(tag: String) {
 		prefs.edit().putString(KEY_SELECTED, tag).apply()
 		_selected.value = tag
@@ -63,5 +68,6 @@ class ChannelLists(context: Context) {
 
 	private companion object {
 		const val KEY_SELECTED = "selected_tag"
+		const val KEY_LAST_CHANNEL = "last_channel"
 	}
 }

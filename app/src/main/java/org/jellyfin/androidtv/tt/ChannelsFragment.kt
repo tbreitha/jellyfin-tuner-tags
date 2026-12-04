@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -156,11 +157,20 @@ private fun ChannelsScreen(folder: BaseItemDto?) {
 		}
 	}
 
+	// Fokus beim Öffnen/Zurückkommen auf den zuletzt abgespielten Sender (sonst den ersten)
 	var focusedOnce by remember { mutableStateOf(false) }
+	val target = remember(channels) {
+		channels?.indexOfFirst { it.id.toString() == channelLists.lastChannelId }?.takeIf { it >= 0 } ?: 0
+	}
 	LaunchedEffect(channels) {
 		if (!focusedOnce && !channels.isNullOrEmpty()) {
 			focusedOnce = true
-			runCatching { first.requestFocus() }
+			gridState.scrollToItem(target)
+			// das Element muss erst gezeichnet sein
+			repeat(10) {
+				withFrameNanos { }
+				if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+			}
 		}
 	}
 
@@ -175,9 +185,6 @@ private fun ChannelsScreen(folder: BaseItemDto?) {
 				}
 			}
 			Button(onClick = { navigation.navigate(Destinations.liveTvGuide) }) { Text(stringResource(R.string.lbl_live_tv_guide)) }
-			if (tags.size > 1) {
-				Button(onClick = { navigation.navigate(Destinations.multiview) }) { Text(stringResource(R.string.tt_multiview)) }
-			}
 			Button(onClick = {
 				scope.launch {
 					val live = folder ?: withContext(Dispatchers.IO) {
@@ -200,8 +207,11 @@ private fun ChannelsScreen(folder: BaseItemDto?) {
 				ChannelCard(
 					api = api,
 					channel = c,
-					modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
-					onClick = { playbackHelper.retrieveAndPlay(c.id, false, context) },
+					modifier = if (index == target) Modifier.focusRequester(first) else Modifier,
+					onClick = {
+						channelLists.lastChannelId = c.id.toString()
+						playbackHelper.retrieveAndPlay(c.id, false, context)
+					},
 				)
 			}
 		}
