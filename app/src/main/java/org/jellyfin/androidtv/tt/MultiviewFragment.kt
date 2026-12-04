@@ -150,6 +150,8 @@ private fun MultiviewScreen(channelLists: ChannelLists) {
 								Tile(
 									api = api,
 									tile = tiles[i],
+									// der Fernseher hat nur 2 Hardware-Decoder: Bild 3 und 4 kleiner und per Software dekodieren
+									software = i >= 2,
 									isActive = active == i,
 									modifier = Modifier.weight(1f).fillMaxHeight().focusRequester(focus[i]),
 									onFocused = { active = i },
@@ -186,6 +188,7 @@ private fun MultiviewScreen(channelLists: ChannelLists) {
 private fun Tile(
 	api: ApiClient,
 	tile: TileState,
+	software: Boolean,
 	isActive: Boolean,
 	modifier: Modifier,
 	onFocused: () -> Unit,
@@ -197,7 +200,15 @@ private fun Tile(
 	val scope = rememberCoroutineScope()
 	var status by remember { mutableStateOf("") }
 	var showInfo by remember { mutableStateOf(true) }
-	val player = remember { ExoPlayer.Builder(context).build().apply { playWhenReady = true } }
+	val player = remember {
+		val builder = if (software) {
+			val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(context)
+				.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+				.setEnableDecoderFallback(true)
+			ExoPlayer.Builder(context, renderers)
+		} else ExoPlayer.Builder(context)
+		builder.build().apply { playWhenReady = true }
+	}
 	val loadingText = stringResource(R.string.tt_multiview_loading)
 	val errorText = stringResource(R.string.tt_multiview_error)
 
@@ -231,7 +242,9 @@ private fun Tile(
 							deviceProfile = profile,
 							enableDirectPlay = false,
 							enableDirectStream = false,
-							allowVideoStreamCopy = true,
+							// Software-Bilder: verkleinert neu kodieren lassen (Viertelbild, wenig CPU auf dem Fernseher)
+							maxStreamingBitrate = if (software) 1_500_000 else null,
+							allowVideoStreamCopy = !software,
 							allowAudioStreamCopy = true,
 							autoOpenLiveStream = true,
 						),
