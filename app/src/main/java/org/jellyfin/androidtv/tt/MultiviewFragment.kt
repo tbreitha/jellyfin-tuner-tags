@@ -202,12 +202,22 @@ private fun Tile(
 	var showInfo by remember { mutableStateOf(true) }
 	val player = remember {
 		val builder = if (software) {
-			val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(context)
-				.setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-				.setEnableDecoderFallback(true)
+			// nur Software-Decoder (FFmpeg) für Video und Ton – die 2 Hardware-Decoder bleiben Bild 1 und 2
+			val renderers = androidx.media3.exoplayer.RenderersFactory { handler, videoListener, audioListener, _, _ ->
+				// Video: Androids eigener Software-Decoder (c2.android.avc …) – der FFmpeg-Decoder kann kein H.264-Video
+				val softwareOnly = androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mime, secure, tunneling ->
+					androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(mime, secure, tunneling).filter { it.softwareOnly }
+				}
+				arrayOf<androidx.media3.exoplayer.Renderer>(
+					androidx.media3.exoplayer.video.MediaCodecVideoRenderer(context, softwareOnly, 5_000, handler, videoListener, 50),
+					androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer(handler, audioListener),
+				)
+			}
 			ExoPlayer.Builder(context, renderers)
 		} else ExoPlayer.Builder(context)
-		builder.build().apply { playWhenReady = true }
+		builder.build().apply {
+			playWhenReady = true
+		}
 	}
 	val loadingText = stringResource(R.string.tt_multiview_loading)
 	val errorText = stringResource(R.string.tt_multiview_error)
@@ -233,7 +243,8 @@ private fun Tile(
 			status = loadingText
 			showInfo = true
 			runCatching {
-				val profile = withContext(Dispatchers.Default) { createDeviceProfile(context, userPreferences, serverVersion) }
+				val profile = if (software) softwareTileProfile()
+				else withContext(Dispatchers.Default) { createDeviceProfile(context, userPreferences, serverVersion) }
 				val info = withContext(Dispatchers.IO) {
 					api.mediaInfoApi.getPostedPlaybackInfo(
 						channelId,
@@ -243,7 +254,7 @@ private fun Tile(
 							enableDirectPlay = false,
 							enableDirectStream = false,
 							// Software-Bilder: verkleinert neu kodieren lassen (Viertelbild, wenig CPU auf dem Fernseher)
-							maxStreamingBitrate = if (software) 1_500_000 else null,
+							maxStreamingBitrate = if (software) 1_000_000 else null,
 							allowVideoStreamCopy = !software,
 							allowAudioStreamCopy = true,
 							autoOpenLiveStream = true,
@@ -437,4 +448,30 @@ private fun fortschritt(start: LocalDateTime?, end: LocalDateTime?): Float {
 	val now = LocalDateTime.now()
 	val total = java.time.Duration.between(start, end).seconds.coerceAtLeast(1)
 	return (java.time.Duration.between(start, now).seconds.toFloat() / total).coerceIn(0f, 1f)
+}
+
+/**
+ * Profil für Software-Bilder (Multiview 3 und 4): Server kodiert auf 640x360 mit höchstens 25 Bildern/s um,
+ * damit der Prozessor des Fernsehers zwei solche Bilder schafft (540p50 ließ ~80 % der Bilder fallen).
+ */
+private fun softwareTileProfile() = org.jellyfin.sdk.model.deviceprofile.buildDeviceProfile {
+	maxStreamingBitrate = 1_000_000
+	transcodingProfile {
+		type = org.jellyfin.sdk.model.api.DlnaProfileType.VIDEO
+		context = org.jellyfin.sdk.model.api.EncodingContext.STREAMING
+		container = org.jellyfin.androidtv.constant.Codec.Container.TS
+		protocol = org.jellyfin.sdk.model.api.MediaStreamProtocol.HLS
+		videoCodec(org.jellyfin.androidtv.constant.Codec.Video.H264)
+		audioCodec(org.jellyfin.androidtv.constant.Codec.Audio.AAC)
+		copyTimestamps = false
+	}
+	codecProfile {
+		type = org.jellyfin.sdk.model.api.CodecType.VIDEO
+		codec = org.jellyfin.androidtv.constant.Codec.Video.H264
+		conditions {
+			org.jellyfin.sdk.model.api.ProfileConditionValue.WIDTH lowerThanOrEquals 640
+			org.jellyfin.sdk.model.api.ProfileConditionValue.HEIGHT lowerThanOrEquals 360
+			org.jellyfin.sdk.model.api.ProfileConditionValue.VIDEO_FRAMERATE lowerThanOrEquals 25
+		}
+	}
 }
