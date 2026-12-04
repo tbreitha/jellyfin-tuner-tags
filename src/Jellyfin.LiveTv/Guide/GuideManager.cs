@@ -27,6 +27,7 @@ public class GuideManager : IGuideManager
     private const int MaxGuideDays = 14;
     private const string EtagKey = "ProgramEtag";
     private const string ExternalServiceTag = "ExternalServiceId";
+    private const string TunerImageUrlKey = "TunerImageUrl";
 
     private static readonly ParallelOptions _cacheParallelOptions = new() { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 10) };
 
@@ -460,9 +461,22 @@ public class GuideManager : IGuideManager
         var currentPrimary = item.GetImageInfo(ImageType.Primary, 0);
         var imageUrlIsNull = string.IsNullOrWhiteSpace(channelInfo.ImageUrl);
 
-        // Update channel image if image URL has changed
+        // Update the channel image only if there is none or the tuner's image URL has changed (like Emby).
+        // Remote images are stored locally after download, so comparing the image path with the URL would
+        // replace the image on every guide refresh, including images uploaded by the user.
+        var lastImageUrl = item.GetProviderId(TunerImageUrlKey);
+        if (currentPrimary is not null && !imageUrlIsNull && lastImageUrl is null)
+        {
+            // first run with this logic: keep the existing image, just remember its source
+            item.SetProviderId(TunerImageUrlKey, channelInfo.ImageUrl);
+            lastImageUrl = channelInfo.ImageUrl;
+            forceUpdate = true;
+        }
+
         if (currentPrimary is null
-            || (!imageUrlIsNull && !string.Equals(currentPrimary.Path, channelInfo.ImageUrl, StringComparison.Ordinal)))
+            || (!imageUrlIsNull
+                && !string.Equals(currentPrimary.Path, channelInfo.ImageUrl, StringComparison.Ordinal)
+                && !string.Equals(lastImageUrl, channelInfo.ImageUrl, StringComparison.Ordinal)))
         {
             if (!string.IsNullOrWhiteSpace(channelInfo.ImagePath))
             {
@@ -472,6 +486,7 @@ public class GuideManager : IGuideManager
             else if (!imageUrlIsNull)
             {
                 item.SetImagePath(ImageType.Primary, channelInfo.ImageUrl);
+                item.SetProviderId(TunerImageUrlKey, channelInfo.ImageUrl);
                 forceUpdate = true;
             }
         }
