@@ -3,12 +3,14 @@
 Eigene Variante von **Jellyfin 12.4** (Server + Weboberfläche) mit Erweiterungen für Live TV,
 einer Seitenleiste im Emby-Stil und einigen Fehlerbehebungen. Ausgeliefert als **eigenständiges
 Ubuntu-Paket** (Server, Web, FFmpeg und alle Bibliotheken in einem `.deb`) und als **Docker-Image**.
+Dazu gibt es die passende **Android-TV-App „Jellyfin TT“** für die Bedienung mit der Fernbedienung.
 
 | | |
 |---|---|
 | Server (dieses Repo) | Zweig `tuner-tags` |
 | Weboberfläche | [jellyfin-web-tuner-tags](https://github.com/tbreitha/jellyfin-web-tuner-tags), Zweig `tuner-tags` |
-| Pakete | [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) – `.deb`, Docker-Image (`.tar.zst`), `compose.yaml` |
+| Android-TV-App | Zweig [`android-tv`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-tv) |
+| Pakete | [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) – `.deb`, Docker-Image (`.tar.zst`), `compose.yaml`, TV-App (`.apk`) |
 
 ## Funktionen
 
@@ -74,6 +76,23 @@ docker compose up -d
 - Als normaler Benutzer: `user: "1000:1000"` in der `compose.yaml`.
 - Hardware-Transkodierung (Intel/AMD): `/dev/dri` durchreichen und die GID der Gruppe `render` per `group_add`.
 - Details: [packaging/tuner-tags-docker/README.md](packaging/tuner-tags-docker/README.md)
+
+## Android-TV-App „Jellyfin TT“
+
+Basiert auf [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv) 0.20.1 und nutzt die
+Erweiterungen dieses Servers. Wird **neben** der offiziellen App installiert (eigene App-Kennung `de.koweco.jellyfin.tv`).
+
+- **Live TV öffnet die Kanalansicht:** Senderlogos im 5:3-Format, laufende Sendung mit Uhrzeit und Fortschritt;
+  nach dem Schauen steht der Fokus wieder auf dem zuletzt gesehenen Sender.
+- **Senderliste wählen** (Tuner-Tags, z. B. IPTV/SAT) – Kanäle, Guide und Übersicht zeigen nur diese Liste.
+- **Multiview** in der oberen Leiste: zwei Sender nebeneinander, ◀ ▶ wechselt Bild und Ton, OK öffnet die
+  Senderauswahl mit Logo und EPG.
+- **Ausweichsender** über den Server (Schalter in den Live-TV-Einstellungen des Servers).
+
+**Installation:** `jellyfin-tt-tv_<version>.apk` aus den Releases auf den Fernseher bringen (USB-Stick mit Dateimanager,
+„Downloader“-App oder `adb install jellyfin-tt-tv_<version>.apk`) und installieren; „Unbekannte Quellen“ muss für die
+installierende App erlaubt sein. Bauen: Zweig `android-tv`, `REV=<n> packaging-tt/baue-apk.sh` (JDK 21, Android-SDK,
+eigener Signierschlüssel).
 
 ## Selbst bauen
 
