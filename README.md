@@ -25,7 +25,8 @@ Ubuntu-Paket** (Server, Web, FFmpeg und alle Bibliotheken in einem `.deb`) und a
   oder bricht die Wiedergabe ab, wird automatisch derselbe Sender einer anderen Liste genommen (z. B. IPTV → SAT),
   Zuordnung über den Sendernamen.
 - **Multiview:** mehrere Sender gleichzeitig, je Bild eine eigene Senderliste (pro Liste ist nur ein Stream möglich),
-  Ton auf dem angeklickten Bild, Doppelklick = Vollbild.
+  Ton auf dem angeklickten Bild, Doppelklick = Vollbild, Senderauswahl mit Logos und laufender Sendung.
+- Multiview und Senderlisten-Auswahl in der Seitenleiste (und im Wisch-Menü).
 - **Senderlisten pro Benutzer:** Der Admin legt im Benutzerprofil fest, welche Listen ein Benutzer sieht
   (z. B. Kinderprofil nur mit einer Liste). Nur Admins können das ändern.
 - Die Listen-Auswahl zeigt nur Tags der Tuner (nicht Jellyfins automatische Tags wie „Kids“).
@@ -42,8 +43,8 @@ Ubuntu-Paket** (Server, Web, FFmpeg und alle Bibliotheken in einem `.deb`) und a
 Voraussetzung: Ubuntu 22.04 oder neuer, amd64. Keine weiteren Paketquellen nötig.
 
 ```sh
-# Paket aus den Releases laden, z. B. tunertags13
-sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags13_amd64.deb
+# Paket aus den Releases laden, z. B. tunertags14
+sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags14_amd64.deb
 ```
 
 - Weboberfläche: `http://<server>:8096`
@@ -56,13 +57,13 @@ sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags13_amd64.deb
 **Entfernen:** `sudo apt remove jellyfin-tuner-tags` (Daten bleiben) bzw. `sudo apt purge jellyfin-tuner-tags`.
 **Zurück zum offiziellen Jellyfin:** offizielles Paket installieren – es ersetzt dieses Paket, die Daten bleiben.
 
-Prüfsumme: `sha256sum -c jellyfin-tuner-tags_12.4.0+tunertags13_amd64.deb.sha256`
+Prüfsumme: `sha256sum -c jellyfin-tuner-tags_12.4.0+tunertags14_amd64.deb.sha256`
 
 ## Installation (Docker)
 
 ```sh
 # Image laden (aus den Releases)
-zstd -dc jellyfin-tuner-tags-docker_12.4.0-tunertags13_amd64.tar.zst | docker load
+zstd -dc jellyfin-tuner-tags-docker_12.4.0-tunertags14_amd64.tar.zst | docker load
 
 # compose.yaml aus den Releases bzw. packaging/tuner-tags-docker/ – Medienpfad anpassen
 docker compose up -d
