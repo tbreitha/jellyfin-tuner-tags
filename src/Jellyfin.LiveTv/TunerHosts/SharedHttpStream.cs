@@ -97,12 +97,23 @@ namespace Jellyfin.LiveTv.TunerHosts
 
                                 await using (fileStream.ConfigureAwait(false))
                                 {
-                                    await StreamHelper.CopyToAsync(
-                                        stream,
-                                        fileStream,
-                                        IODefaults.CopyToBufferSize,
-                                        () => Resolve(openTaskCompletionSource),
-                                        cancellationToken).ConfigureAwait(false);
+                                    // Tuner tags: release old buffer data so the file does not grow for the whole session
+                                    using var trimCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                                    var trimmer = LiveBufferTrimmer.RunAsync(fileStream, Logger, trimCancellation.Token);
+                                    try
+                                    {
+                                        await StreamHelper.CopyToAsync(
+                                            stream,
+                                            fileStream,
+                                            IODefaults.CopyToBufferSize,
+                                            () => Resolve(openTaskCompletionSource),
+                                            cancellationToken).ConfigureAwait(false);
+                                    }
+                                    finally
+                                    {
+                                        await trimCancellation.CancelAsync().ConfigureAwait(false);
+                                        await trimmer.ConfigureAwait(false);
+                                    }
                                 }
                             }
                         }
