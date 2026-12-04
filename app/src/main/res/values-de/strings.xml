@@ -708,4 +708,6 @@
     <string name="tt_multiview_hint">◀ ▶ Bild wählen · OK Sender wählen · Zurück beenden</string>
     <string name="tt_multiview_error">Sender lässt sich nicht abspielen</string>
     <string name="tt_multiview_loading">Sender wird geöffnet …</string>
+    <string name="tt_channels">Kanäle</string>
+    <string name="tt_overview">Übersicht</string>
 </resources>

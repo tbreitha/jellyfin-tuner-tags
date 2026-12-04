@@ -44,7 +44,7 @@ fun TtToolbarButtons(
 	}
 
 	Button(
-		onClick = { if (activeButton != MainToolbarActiveButton.LiveTv) navigationRepository.navigate(Destinations.liveTvGuide) },
+		onClick = { if (activeButton != MainToolbarActiveButton.LiveTv) navigationRepository.navigate(Destinations.ttChannels()) },
 		colors = if (activeButton == MainToolbarActiveButton.LiveTv) activeButtonColors else ButtonDefaults.colors(),
 		content = { Text(stringResource(R.string.tt_live_tv)) },
 	)
@@ -56,24 +56,5 @@ fun TtToolbarButtons(
 			content = { Text(stringResource(R.string.tt_multiview)) },
 		)
 
-		val allLabel = stringResource(R.string.tt_all_channels)
-		val title = stringResource(R.string.tt_choose_channel_list)
-		Button(
-			onClick = {
-				val context = activity ?: return@Button
-				val names = listOf(allLabel) + tags
-				val current = if (selected.isBlank()) 0 else tags.indexOfFirst { it.equals(selected, true) } + 1
-				AlertDialog.Builder(context)
-					.setTitle(title)
-					.setSingleChoiceItems(names.toTypedArray(), current) { dialog, which ->
-						channelLists.select(if (which == 0) "" else tags[which - 1])
-						dialog.dismiss()
-					}
-					.show()
-			},
-			content = {
-				Text(stringResource(R.string.tt_channel_list_button, selected.ifBlank { allLabel }))
-			},
-		)
 	}
 }

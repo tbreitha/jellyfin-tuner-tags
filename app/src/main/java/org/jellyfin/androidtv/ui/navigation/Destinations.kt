@@ -111,6 +111,9 @@ object Destinations {
 	// Live TV
 	val liveTvGuide = fragmentDestination<LiveTvGuideFragment>()
 	val multiview = fragmentDestination<org.jellyfin.androidtv.tt.MultiviewFragment>()
+	fun ttChannels(folder: BaseItemDto? = null) = fragmentDestination<org.jellyfin.androidtv.tt.ChannelsFragment> {
+		if (folder != null) putString(Extras.Folder, Json.encodeToString(folder))
+	}
 	val liveTvSchedule = fragmentDestination<BrowseScheduleFragment>()
 	val liveTvRecordings = fragmentDestination<BrowseRecordingsFragment>()
 	val liveTvSeriesRecordings = fragmentDestination<BrowseViewFragment> {

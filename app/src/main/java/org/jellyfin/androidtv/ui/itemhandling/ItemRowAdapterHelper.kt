@@ -346,6 +346,14 @@ fun ItemRowAdapter.retrieveLiveTvRecommendedPrograms(
 		runCatching {
 			val response = withContext(Dispatchers.IO) {
 				api.liveTvApi.getRecommendedPrograms(query).content
+			}.let { result ->
+				// Senderliste (Tuner-Tag): nur Sendungen der Kanäle dieser Liste
+				val channelLists = org.koin.java.KoinJavaComponent.get<org.jellyfin.androidtv.tt.ChannelLists>(org.jellyfin.androidtv.tt.ChannelLists::class.java)
+				if (channelLists.selected.value.isBlank()) result
+				else {
+					val ids = channelLists.channelIds(api)
+					result.copy(items = result.items.filter { it.channelId in ids })
+				}
 			}
 
 			setItems(

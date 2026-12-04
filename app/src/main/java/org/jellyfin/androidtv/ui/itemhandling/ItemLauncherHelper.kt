@@ -39,7 +39,9 @@ object ItemLauncherHelper {
 			else Destinations.libraryBrowser(item, null)
 		}
 
-		CollectionType.MUSIC, CollectionType.LIVETV -> Destinations.librarySmartScreen(item)
+		CollectionType.MUSIC -> Destinations.librarySmartScreen(item)
+		// Tuner-Tags: Live TV öffnet die Kanäle (Standardansicht wie in der Weboberfläche)
+		CollectionType.LIVETV -> Destinations.ttChannels(item)
 		else -> Destinations.libraryBrowser(item, null)
 	}
 

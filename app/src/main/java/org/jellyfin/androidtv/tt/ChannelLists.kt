@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.HttpMethod
+import org.jellyfin.sdk.api.client.extensions.liveTvApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 
 /**
@@ -46,6 +47,19 @@ class ChannelLists(context: Context) {
 	fun filter(channels: Collection<BaseItemDto>, tag: String = selected.value): List<BaseItemDto> =
 		if (tag.isBlank()) channels.toList()
 		else channels.filter { channel -> channel.tags.orEmpty().any { it.equals(tag, ignoreCase = true) } }
+
+	private var idCache: Triple<String, Long, Set<java.util.UUID>>? = null
+
+	/** Kanal-IDs der Liste (5 Minuten zwischengespeichert), z. B. um Sendungen zu filtern. */
+	suspend fun channelIds(api: ApiClient, tag: String = selected.value): Set<java.util.UUID> {
+		idCache?.let { (t, time, ids) -> if (t == tag && System.currentTimeMillis() - time < 300_000) return ids }
+		val ids = withContext(Dispatchers.IO) {
+			api.liveTvApi.getLiveTvChannels(fields = setOf(org.jellyfin.sdk.model.api.ItemFields.TAGS), enableImages = false)
+				.content.items.let { filter(it, tag) }.map { it.id }.toSet()
+		}
+		idCache = Triple(tag, System.currentTimeMillis(), ids)
+		return ids
+	}
 
 	private companion object {
 		const val KEY_SELECTED = "selected_tag"

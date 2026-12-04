@@ -708,4 +708,6 @@
     <string name="tt_multiview_hint">◀ ▶ select view · OK choose channel · Back exit</string>
     <string name="tt_multiview_error">Channel cannot be played</string>
     <string name="tt_multiview_loading">Opening channel …</string>
+    <string name="tt_channels">Channels</string>
+    <string name="tt_overview">Overview</string>
 </resources>
