@@ -7328,11 +7328,12 @@ namespace MediaBrowser.Controller.MediaEncoding
         }
 
         /// <summary>
-        /// Gets the ffmpeg analyze duration for already probed live streams (Tuner-Tags; default 1000 ms,
-        /// env JELLYFIN_TT_LIVE_ANALYZE_MS, upstream 3000).
+        /// Gets the ffmpeg analyze duration for already probed live streams (Tuner-Tags; opt-in via env
+        /// JELLYFIN_TT_LIVE_ANALYZE_MS). Default is the upstream value: with 1000 ms ffmpeg missed the AC3 audio
+        /// of real DVB/IPTV channels (output without audio -> clients failed).
         /// </summary>
         private static int LiveAnalyzeDurationMs { get; } =
-            int.TryParse(Environment.GetEnvironmentVariable("JELLYFIN_TT_LIVE_ANALYZE_MS"), out var ms) && ms is >= 200 and <= 10000 ? ms : 1000;
+            int.TryParse(Environment.GetEnvironmentVariable("JELLYFIN_TT_LIVE_ANALYZE_MS"), out var ms) && ms is >= 200 and <= 10000 ? ms : int.MaxValue;
 
         private string GetFfmpegAnalyzeDurationArg(EncodingJobInfo state)
         {
