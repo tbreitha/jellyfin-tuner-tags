@@ -87,6 +87,8 @@ private const val AUTO_HIDE_MS = 30_000L
 
 /** So lange bleibt das Sender-Banner nach dem Umschalten stehen. */
 private const val BANNER_MS = 6_000L
+// Abstand nach unten, wenn die Player-Steuerung eingeblendet ist
+private val BANNER_LIFT = 250.dp
 
 /**
  * Halbtransparente Senderleiste links über dem laufenden Live-TV-Bild (Tuner-Tags-Variante).
@@ -108,12 +110,15 @@ class LiveChannelPanel(
 	private var bannerChannel by mutableStateOf<UUID?>(null)
 	private var bannerTick by mutableLongStateOf(0L)
 	private var bannerVisible by mutableStateOf(false)
+	// Banner über der eingeblendeten Player-Steuerung (OK-Taste) statt ganz unten
+	private var bannerLifted by mutableStateOf(false)
 	private var digits by mutableStateOf("")
 	private val data = PanelData()
 	private var loadJob: Job? = null
 	private var loadedAt = 0L
 
 	val isVisible: Boolean get() = visible
+	val isBannerVisible: Boolean get() = bannerVisible
 
 	private val view = ComposeView(context).apply {
 		layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -125,7 +130,7 @@ class LiveChannelPanel(
 				enter = fadeIn() + slideInVertically { it / 4 },
 				exit = fadeOut(),
 			) {
-				bannerChannel?.let { Banner(data, it, bannerTick) }
+				bannerChannel?.let { Banner(data, it, bannerTick, bannerLifted) }
 			}
 			// Zifferneingabe oben rechts
 			AnimatedVisibility(visible = digits.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
@@ -173,12 +178,20 @@ class LiveChannelPanel(
 	fun findByNumber(number: String): UUID? = data.byNumber(number)?.id
 
 	/** Sender-Banner für den gerade gestarteten Sender einblenden. */
-	fun showBanner(channel: UUID?) {
+	fun showBanner(channel: UUID?) = showBanner(channel, false)
+
+	/** lifted = true: über der Player-Steuerung anzeigen (OK-Taste während der Wiedergabe). */
+	fun showBanner(channel: UUID?, lifted: Boolean) {
 		if (channel == null) return
+		bannerLifted = lifted
 		bannerChannel = channel
 		bannerTick++
 		bannerVisible = true
 		preload()
+	}
+
+	fun hideBanner() {
+		bannerVisible = false
 	}
 
 	fun show(currentChannel: UUID?) {
@@ -404,7 +417,7 @@ private fun Panel(
 
 /** Sender-Banner oben links: kleines Logo, Nummer und Name, laufende Sendung mit Fortschritt, nächste Sendung. */
 @Composable
-private fun Banner(data: PanelData, id: UUID, tick: Long) {
+private fun Banner(data: PanelData, id: UUID, tick: Long, lifted: Boolean) {
 	val api = koinInject<ApiClient>()
 	val channelLists = koinInject<ChannelLists>()
 	var jetzt by remember { mutableStateOf(LocalDateTime.now()) }
@@ -413,7 +426,7 @@ private fun Banner(data: PanelData, id: UUID, tick: Long) {
 	LaunchedEffect(id, tick) { c = data.channel(id) }
 	val ch = c ?: return
 	val danach = data.next[id]
-	Box(Modifier.fillMaxSize().padding(bottom = 56.dp), contentAlignment = Alignment.BottomCenter) {
+	Box(Modifier.fillMaxSize().padding(bottom = if (lifted) BANNER_LIFT else 56.dp), contentAlignment = Alignment.BottomCenter) {
 		Row(
 			Modifier
 				.widthIn(min = 900.dp, max = 1240.dp)

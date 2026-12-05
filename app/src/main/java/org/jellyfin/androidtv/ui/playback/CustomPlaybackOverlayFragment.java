@@ -663,9 +663,35 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         return mCurrentGuideEnd;
     }
 
+    /** OK-Taste: Steuerung (macht leanback) plus Infofenster; beides nach 6 s wieder weg. */
+    private final Runnable ttInfoHide = () -> {
+        if (ttPanel != null) ttPanel.hideBanner();
+        if (leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible()) leanbackOverlayFragment.hideOverlay();
+    };
+
+    private void ttShowInfoWithControls() {
+        PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+        BaseItemDto playing = controller != null ? controller.getCurrentlyPlayingItem() : null;
+        if (playing == null) return;
+        if (leanbackOverlayFragment != null) {
+            leanbackOverlayFragment.setShouldShowOverlay(true);
+            leanbackOverlayFragment.showControlsOverlay(true);
+        }
+        ttPanel.showBanner(playing.getId(), true);
+        mHandler.removeCallbacks(ttInfoHide);
+        mHandler.postDelayed(ttInfoHide, 6000);
+    }
+
     /** Zurück-Taste für die Senderleiste: true = erledigt. */
     private boolean ttHandleBack() {
         if (ttPanel == null) return false;
+        mHandler.removeCallbacks(ttInfoHide);
+        if (ttPanel.isBannerVisible() && leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible()) {
+            // Steuerung + Infofenster (OK-Taste) offen -> beides ausblenden, Senderleiste erst beim nächsten Zurück
+            ttPanel.hideBanner();
+            leanbackOverlayFragment.hideOverlay();
+            return true;
+        }
         if (ttPanel.isVisible()) {
             ttPanel.hide();
             closePlayer();
@@ -715,6 +741,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         if (ttPanel == null) return false;
         PlaybackController liveCheck = playbackControllerContainer.getValue().getPlaybackController();
         if (liveCheck == null || !liveCheck.isLiveTv()) return false;
+        boolean ok = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        // andere Taste bei offener Steuerung -> Benutzer bedient sie, nicht nach 6 s zwangsweise ausblenden
+        if (!ok) mHandler.removeCallbacks(ttInfoHide);
         int digit = ttDigit(keyCode);
         // Zifferneingabe: 1-9 beginnt, 0 nur nach anderen Ziffern (0 allein = vorheriger Sender)
         if (digit > 0 || (digit == 0 && ttDigits.length() > 0)) {
@@ -729,9 +758,15 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             mHandler.postDelayed(ttDigitsCommit, 2000);
             return true;
         }
-        if (ttDigits.length() > 0 && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+        if (ttDigits.length() > 0 && ok) {
             ttCommitDigits();
             return true;
+        }
+        if (ok) {
+            // OK bei laufendem Bild: Steuerung geht wie bisher auf (leanback), dazu das Infofenster
+            boolean controlsVisible = leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible();
+            if (!controlsVisible && !ttPanel.isVisible() && !mGuideVisible && !mPopupPanelVisible) ttShowInfoWithControls();
+            return false;
         }
         boolean up = keyCode == KeyEvent.KEYCODE_CHANNEL_UP;
         boolean down = keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN;

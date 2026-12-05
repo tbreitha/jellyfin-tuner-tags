@@ -15,7 +15,7 @@ class HomeFragmentViewsRow(
 ) : HomeFragmentRow {
 	private companion object {
 		val smallCardPresenter = CardPresenter(true, 75)
-		val largeCardPresenter = CardPresenter(true, 126)
+		val largeCardPresenter = CardPresenter(true, 96) // Tuner-Tags: kleiner, damit alle Bibliotheken auf den Fernseher passen (vorher 126)
 	}
 
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
