@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Tuner-Tags: Testseite für die Android-Auto-Zeichenfläche (nur Debug-Bau) -->
+        <activity
+            android:name="org.jellyfin.mobile.tt.auto.TtAutoPreviewActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+    </application>
+</manifest>

@@ -1,0 +1,168 @@
+package org.jellyfin.mobile.tt.auto
+
+import androidx.car.app.CarContext
+import androidx.car.app.Screen
+import androidx.car.app.constraints.ConstraintManager
+import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarIcon
+import androidx.car.app.model.ItemList
+import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.Row
+import androidx.car.app.model.Template
+import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.jellyfin.sdk.model.api.BaseItemDto
+
+/** Tuner-Tags: Senderliste in Android Auto (Logo, Nummer, Name, laufende Sendung), seitenweise. */
+class TtChannelListScreen(
+    carContext: CarContext,
+    private val live: TtLiveScreen,
+    private val offset: Int = 0,
+) : Screen(carContext), DefaultLifecycleObserver {
+    private var channels: List<BaseItemDto>? = null
+
+    init {
+        lifecycle.addObserver(this)
+    }
+
+    override fun onCreate(owner: LifecycleOwner) {
+        val tv = live.tv ?: return
+        lifecycleScope.launch {
+            channels = runCatching { tv.channels() }.getOrDefault(emptyList())
+            invalidate()
+        }
+    }
+
+    private fun limit(): Int = runCatching {
+        carContext.getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
+    }.getOrDefault(DEFAULT_LIMIT).coerceAtLeast(2)
+
+    @Suppress("DEPRECATION")
+    override fun onGetTemplate(): Template {
+        val tv = live.tv
+        val listName = tv?.selectedList?.ifBlank { null } ?: "Alle Sender"
+        val builder = ListTemplate.Builder()
+            .setTitle(if (offset == 0) listName else "$listName (ab ${offset + 1})")
+            .setHeaderAction(Action.BACK)
+        if (offset == 0) {
+            builder.setActionStrip(
+                ActionStrip.Builder()
+                    .addAction(Action.Builder().setTitle("Liste").setOnClickListener { screenManager.push(TtListPickerScreen(carContext, live)) }.build())
+                    .addAction(Action.Builder().setTitle("Qualität").setOnClickListener { screenManager.push(TtQualityScreen(carContext, live)) }.build())
+                    .build(),
+            )
+        }
+        val all = channels ?: return builder.setLoading(true).build()
+
+        val max = limit()
+        val hasMore = all.size - offset > max
+        val page = all.drop(offset).take(if (hasMore) max - 1 else max)
+        live.loadLogos(page) { invalidate() }
+
+        val items = ItemList.Builder().setNoItemsMessage("Keine Sender in dieser Liste")
+        for (c in page) {
+            val row = Row.Builder()
+                .setTitle(TtLiveTv.label(c))
+                .setOnClickListener {
+                    live.play(c)
+                    screenManager.popToRoot()
+                }
+            TtLiveTv.nowText(c)?.let { row.addText(it) }
+            tv?.next?.get(c.id)?.let { n -> row.addText("Danach ${TtLiveTv.time(n.startDate)}  ${n.name.orEmpty()}") }
+            live.logos[c.id]?.let { bmp -> row.setImage(CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build(), Row.IMAGE_TYPE_LARGE) }
+            items.addItem(row.build())
+        }
+        if (hasMore) {
+            val nextOffset = offset + page.size
+            items.addItem(
+                Row.Builder()
+                    .setTitle("Weitere Sender …")
+                    .addText("ab ${TtLiveTv.label(all[nextOffset])}")
+                    .setBrowsable(true)
+                    .setOnClickListener { screenManager.push(TtChannelListScreen(carContext, live, nextOffset)) }
+                    .build(),
+            )
+        }
+        return builder.setSingleList(items.build()).build()
+    }
+
+    private companion object {
+        const val DEFAULT_LIMIT = 6
+    }
+}
+
+/** Tuner-Tags: Auswahl der Senderliste (Tuner-Tag) in Android Auto. */
+class TtListPickerScreen(carContext: CarContext, private val live: TtLiveScreen) : Screen(carContext), DefaultLifecycleObserver {
+    private var tags: List<String>? = null
+
+    init {
+        lifecycle.addObserver(this)
+    }
+
+    override fun onCreate(owner: LifecycleOwner) {
+        val tv = live.tv ?: return
+        lifecycleScope.launch {
+            tags = tv.tags()
+            invalidate()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onGetTemplate(): Template {
+        val builder = ListTemplate.Builder().setTitle("Senderliste").setHeaderAction(Action.BACK)
+        val all = tags ?: return builder.setLoading(true).build()
+        val selected = live.tv?.selectedList.orEmpty()
+        val items = ItemList.Builder()
+        for (tag in listOf("") + all) {
+            items.addItem(
+                Row.Builder()
+                    .setTitle(if (tag.isBlank()) "Alle Sender" else tag)
+                    .apply { if (tag.equals(selected, ignoreCase = true)) addText("ausgewählt") }
+                    .setOnClickListener {
+                        live.tv?.selectedList = tag
+                        live.listChanged()
+                        screenManager.popToRoot()
+                    }
+                    .build(),
+            )
+        }
+        return builder.setSingleList(items.build()).build()
+    }
+}
+
+/** Tuner-Tags: Qualität (maximale Bitrate) für unterwegs. */
+class TtQualityScreen(carContext: CarContext, private val live: TtLiveScreen) : Screen(carContext) {
+    @Suppress("DEPRECATION")
+    override fun onGetTemplate(): Template {
+        val current = live.tv?.bitrate ?: TtLiveTv.DEFAULT_BITRATE
+        val items = ItemList.Builder()
+        for ((label, bitrate) in OPTIONS) {
+            items.addItem(
+                Row.Builder()
+                    .setTitle(label)
+                    .apply { if (bitrate == current) addText("ausgewählt") }
+                    .setOnClickListener {
+                        live.tv?.bitrate = bitrate
+                        live.replay()
+                        screenManager.popToRoot()
+                    }
+                    .build(),
+            )
+        }
+        return ListTemplate.Builder().setTitle("Qualität").setHeaderAction(Action.BACK).setSingleList(items.build()).build()
+    }
+
+    private companion object {
+        val OPTIONS = listOf(
+            "Original (bis 40 Mbit/s)" to 40_000_000,
+            "8 Mbit/s" to 8_000_000,
+            "4 Mbit/s" to 4_000_000,
+            "2 Mbit/s – wenig Datenvolumen" to 2_000_000,
+            "1 Mbit/s – schwacher Empfang" to 1_000_000,
+        )
+    }
+}

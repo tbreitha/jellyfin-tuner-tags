@@ -21,6 +21,11 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Tuner-Tags: Android Auto – Live TV als "Navigations-App" mit eigener Zeichenfläche -->
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+    <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -97,6 +102,22 @@
             android:readPermission="android.permission.MEDIA_CONTENT_CONTROL" />
 
         <receiver android:name="org.jellyfin.mobile.downloads.DownloadBroadcastReceiver" />
+
+        <!-- Tuner-Tags: Android Auto Live TV (nur sichtbar mit "Unbekannte Quellen" in den Android-Auto-Entwickleroptionen) -->
+        <service
+            android:name="org.jellyfin.mobile.tt.auto.TtCarAppService"
+            android:exported="true"
+            android:label="@string/tt_auto_name"
+            android:icon="@mipmap/ic_launcher"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
 
         <meta-data
             android:name="com.google.android.gms.version"

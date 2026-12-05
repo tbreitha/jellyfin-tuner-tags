@@ -31,6 +31,8 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
+        // Tuner-Tags: eigene App-ID ("Jellyfin TT Mobil"), installierbar neben der offiziellen App
+        applicationId = "de.koweco.jellyfin.mobile"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionName = project.getVersionName()
@@ -122,7 +124,7 @@ android {
     }
 }
 
-base.archivesName.set("jellyfin-android-v${project.getVersionName()}")
+base.archivesName.set("jellyfin-tt-mobil-v${project.getVersionName()}")
 
 dependencies {
     val proprietaryImplementation by configurations
@@ -130,6 +132,10 @@ dependencies {
     // Kotlin
     implementation(libs.bundles.coroutines)
     implementation(libs.kotlin.serialization.json)
+
+    // Tuner-Tags: Android Auto (Live TV auf dem Autodisplay)
+    implementation(libs.androidx.car.app)
+    implementation(libs.androidx.car.app.projected)
 
     // Core
     implementation(libs.bundles.koin)
