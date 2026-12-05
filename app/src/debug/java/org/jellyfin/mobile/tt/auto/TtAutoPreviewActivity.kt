@@ -40,6 +40,7 @@ class TtAutoPreviewActivity : ComponentActivity() {
             override fun surfaceDestroyed(holder: SurfaceHolder) = renderer.release()
         })
         renderer.setMessage("Verbinde …")
+        autoPlayer.onSkip = { step -> tv?.let { t -> t.neighbour(autoPlayer.current?.id, step)?.let(::play) } }
         lifecycleScope.launch { start() }
     }
 
@@ -68,7 +69,8 @@ class TtAutoPreviewActivity : ComponentActivity() {
     private fun play(c: org.jellyfin.sdk.model.api.BaseItemDto) {
         val t = tv ?: return
         renderer.setMessage(null)
-        renderer.showInfo(c, t.next[c.id], t.logoUrl(c))
+        renderer.showLoading(c, t.logoUrl(c))
+        renderer.showInfo(c, t.next[c.id], t.logoUrl(c), t.selectedList)
         lifecycleScope.launch { autoPlayer.play(c, t.bitrate).onFailure { android.util.Log.e("TtVorschau", "play", it); renderer.setMessage("Fehler: $it ${it.cause}") } }
     }
 

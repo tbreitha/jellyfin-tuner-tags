@@ -106,7 +106,10 @@ class TtChannelListScreen(
                         screenManager.popToRoot()
                     }
                 }
-            TtLiveTv.nowText(c)?.let { row.addText(it) }
+            TtLiveTv.nowText(c)?.let { now ->
+                val rest = TtLiveTv.remainingMinutes(c)?.let { min -> if (min < 60) "noch $min Min." else "noch ${min / 60}:${"%02d".format(min % 60)} Std." }
+                row.addText(if (rest != null) "$now · $rest" else now)
+            }
             tv?.next?.get(c.id)?.let { n -> row.addText("Danach ${TtLiveTv.time(n.startDate)}  ${n.name.orEmpty()}") }
             live.logos[c.id]?.let { bmp -> row.setImage(CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build(), Row.IMAGE_TYPE_LARGE) }
             items.addItem(row.build())

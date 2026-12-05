@@ -2,7 +2,9 @@ package org.jellyfin.mobile.tt.auto
 
 import android.content.Context
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -11,6 +13,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.session.MediaSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -74,6 +77,31 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         playWhenReady = true
     }
 
+    /** Lenkradtasten bzw. „nächster/vorheriger Titel“: +1 / -1. */
+    var onSkip: (Int) -> Unit = {}
+
+    // Mediensitzung, damit Lenkradtasten und Autoradio-Tasten hier ankommen (nächster/vorheriger Titel = Sender ±1)
+    private val sessionPlayer = object : ForwardingPlayer(player) {
+        private val skipCommands = intArrayOf(
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+        )
+
+        override fun getAvailableCommands(): Player.Commands =
+            super.getAvailableCommands().buildUpon().addAll(*skipCommands).build()
+
+        override fun isCommandAvailable(command: Int): Boolean = command in skipCommands || super.isCommandAvailable(command)
+
+        override fun seekToNext() = onSkip(1)
+        override fun seekToNextMediaItem() = onSkip(1)
+        override fun seekToPrevious() = onSkip(-1)
+        override fun seekToPreviousMediaItem() = onSkip(-1)
+    }
+
+    private val session: MediaSession? = runCatching {
+        MediaSession.Builder(context, sessionPlayer).setId("jellyfin-aa-live-tv").build()
+    }.onFailure { Timber.w(it, "Mediensitzung") }.getOrNull()
+
     private var source: RemoteJellyfinMediaSource? = null
 
     /** Gerade gespielter Sender. */
@@ -93,7 +121,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     }
 
     /** Sender abspielen; vorheriger Stream wird beim Server beendet. */
-    suspend fun play(channel: BaseItemDto, maxBitrate: Int): Result<Unit> {
+    suspend fun play(channel: BaseItemDto, maxBitrate: Int, programme: String? = null): Result<Unit> {
         stop()
         current = channel
         // Direktwiedergabe (lokaler Tuner-Pfad) wäre unterwegs nicht erreichbar -> Direct Stream oder Transkodierung
@@ -127,7 +155,13 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         source = src
         val (url, mime) = streamUrl(src)
         Timber.i("Auto-Wiedergabe %s: %s", src.playMethod, url.substringBefore('?'))
-        val item = MediaItem.Builder().setMediaId(channel.id.toString()).setUri(url).setMimeType(mime).build()
+        // Titel für Autoradio/Android-Auto-Medienanzeige: Sender und laufende Sendung
+        val metadata = MediaMetadata.Builder()
+            .setTitle(TtLiveTv.label(channel))
+            .setArtist(programme)
+            .setStation(channel.name)
+            .build()
+        val item = MediaItem.Builder().setMediaId(channel.id.toString()).setUri(url).setMimeType(mime).setMediaMetadata(metadata).build()
         player.setMediaSource(mediaSourceFactory.createMediaSource(item))
         player.prepare()
         player.play()
@@ -217,6 +251,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
 
     fun release() {
         stop()
+        session?.release()
         player.release()
     }
 }

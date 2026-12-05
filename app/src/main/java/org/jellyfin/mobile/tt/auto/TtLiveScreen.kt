@@ -76,7 +76,12 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         lifecycle.addObserver(this)
         renderer.onTap = { toggleInfo() }
         renderer.onSwipe = { zap(it) }
-        autoPlayer.onError = { code -> renderer.setMessage("Sender kann gerade nicht abgespielt werden\n($code)") }
+        autoPlayer.onError = { code ->
+            renderer.hideLoading()
+            renderer.setMessage("Sender kann gerade nicht abgespielt werden\n($code)")
+        }
+        // Lenkradtasten / Titel vor-zurück am Autoradio schalten Sender um
+        autoPlayer.onSkip = { step -> zap(step) }
     }
 
     override fun onCreate(owner: LifecycleOwner) {
@@ -123,10 +128,12 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         if (current != null && current.id != channel.id) t.previousChannelId = current.id
         t.lastChannelId = channel.id
         renderer.setMessage(if (moving) DRIVING else null)
-        renderer.showInfo(channel, t.next[channel.id], t.logoUrl(channel))
+        renderer.showLoading(channel, t.logoUrl(channel))
+        renderer.showInfo(channel, t.next[channel.id], t.logoUrl(channel), t.selectedList)
         lifecycleScope.launch(errors) {
-            autoPlayer.play(channel, t.bitrate).onFailure {
+            autoPlayer.play(channel, t.bitrate, TtLiveTv.nowText(channel)).onFailure {
                 Timber.e(it, "Wiedergabe")
+                renderer.hideLoading()
                 renderer.setMessage("Sender kann nicht abgespielt werden")
             }
             invalidate()
@@ -176,7 +183,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     private fun toggleInfo() {
         val t = tv ?: return
         val c = autoPlayer.current?.let { t.channel(it.id) ?: it }
-        renderer.toggleInfo(c, c?.let { t.next[it.id] }, c?.let { t.logoUrl(it) })
+        renderer.toggleInfo(c, c?.let { t.next[it.id] }, c?.let { t.logoUrl(it) }, t.selectedList)
     }
 
     /** Logos der Sender laden (für die Liste), danach [onLoaded]. */

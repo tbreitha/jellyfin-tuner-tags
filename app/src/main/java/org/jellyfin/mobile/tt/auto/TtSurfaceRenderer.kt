@@ -64,6 +64,18 @@ class TtSurfaceRenderer(
     private var message: String? = null
     private var videoHidden = false
     private var logoUrl: String? = null
+    private var logoBitmap: android.graphics.Bitmap? = null
+    private var listName: String = ""
+    // Ladebild beim Umschalten (Logo + Name, bis das erste Bild da ist)
+    private var loadingName: String? = null
+
+    private val clockFormat = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+    private val clockTick = object : Runnable {
+        override fun run() {
+            views?.clock?.text = java.time.LocalTime.now().format(clockFormat)
+            if (infoVisible) handler.postDelayed(this, 1_000)
+        }
+    }
 
     /** Tippen aufs Bild. */
     var onTap: () -> Unit = {}
@@ -73,10 +85,13 @@ class TtSurfaceRenderer(
 
     private val hideInfo = Runnable {
         infoVisible = false
+        handler.removeCallbacks(clockTick)
         views?.info?.visibility = View.GONE
     }
 
     private val videoListener = object : Player.Listener {
+        override fun onRenderedFirstFrame() = hideLoading()
+
         override fun onVideoSizeChanged(videoSize: VideoSize) {
             if (videoSize.width > 0 && videoSize.height > 0) {
                 views?.aspect?.setAspectRatio(videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height)
@@ -159,9 +174,12 @@ class TtSurfaceRenderer(
     // ---------- Anzeige ----------
 
     /** Infoleiste für [channel] einblenden (6 s). */
-    fun showInfo(channel: BaseItemDto, next: BaseItemDto?, logo: String?) {
+    fun showInfo(channel: BaseItemDto, next: BaseItemDto?, logo: String?, list: String = listName) {
         info = channel to next
+        listName = list
         infoVisible = true
+        handler.removeCallbacks(clockTick)
+        handler.post(clockTick)
         if (logo != logoUrl) {
             logoUrl = logo
             loadLogo()
@@ -171,8 +189,24 @@ class TtSurfaceRenderer(
         applyState()
     }
 
-    fun toggleInfo(channel: BaseItemDto?, next: BaseItemDto?, logo: String?) {
-        if (infoVisible) hideInfo.run() else if (channel != null) showInfo(channel, next, logo)
+    /** Ladebild (großes Logo + Sendername) bis zum ersten Bild des neuen Senders. */
+    fun showLoading(channel: BaseItemDto, logo: String?) {
+        loadingName = TtLiveTv.label(channel)
+        if (logo != logoUrl) {
+            logoUrl = logo
+            loadLogo()
+        }
+        applyState()
+    }
+
+    fun hideLoading() {
+        if (loadingName == null) return
+        loadingName = null
+        applyState()
+    }
+
+    fun toggleInfo(channel: BaseItemDto?, next: BaseItemDto?, logo: String?, list: String = listName) {
+        if (infoVisible) hideInfo.run() else if (channel != null) showInfo(channel, next, logo, list)
     }
 
     /** Hinweistext mittig (null = keiner). */
@@ -192,6 +226,13 @@ class TtSurfaceRenderer(
         v.aspect.visibility = if (videoHidden) View.INVISIBLE else View.VISIBLE
         v.message.text = message
         v.message.visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
+        v.loading.visibility = if (loadingName != null) View.VISIBLE else View.GONE
+        v.loadingName.text = loadingName
+        v.loadingLogo.setImageBitmap(logoBitmap)
+        v.loadingLogo.visibility = if (logoBitmap != null) View.VISIBLE else View.GONE
+        v.logo.setImageBitmap(logoBitmap)
+        v.list.text = listName.ifBlank { "Alle Sender" }
+        v.clock.text = java.time.LocalTime.now().format(clockFormat)
         val (c, n) = info ?: run { v.info.visibility = View.GONE; return }
         v.info.visibility = if (infoVisible) View.VISIBLE else View.GONE
         v.name.text = SpannableStringBuilder().apply {
@@ -222,13 +263,15 @@ class TtSurfaceRenderer(
     private fun loadLogo() {
         logoJob?.cancel()
         val url = logoUrl
-        views?.logo?.setImageDrawable(null)
+        logoBitmap = null
+        applyState()
         if (url == null) return
         logoJob = scope.launch {
             val image = SingletonImageLoader.get(carContext).execute(
                 ImageRequest.Builder(carContext).data(url).allowHardware(false).build(),
             ).image ?: return@launch
-            views?.logo?.setImageBitmap(image.toBitmap())
+            logoBitmap = image.toBitmap()
+            applyState()
         }
     }
 
@@ -247,6 +290,11 @@ class TtSurfaceRenderer(
         val rest: TextView,
         val next: TextView,
         val message: TextView,
+        val list: TextView,
+        val clock: TextView,
+        val loading: LinearLayout,
+        val loadingLogo: ImageView,
+        val loadingName: TextView,
     )
 
     private fun buildViews(context: Context): Views {
@@ -289,6 +337,18 @@ class TtSurfaceRenderer(
             addView(barRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4); bottomMargin = dp(4) })
             addView(next)
         }
+        val list = text(12f, Color.WHITE).apply {
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(Color.argb(0x66, 0xF9, 0x73, 0x16)) }
+        }
+        val clock = text(26f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) }
+        val side = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        }
         val info = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -298,8 +358,12 @@ class TtSurfaceRenderer(
                 setColor(Color.argb(0xD9, 0x0B, 0x12, 0x20))
                 setStroke(dp(1), Color.argb(0x33, 0xFF, 0xFF, 0xFF))
             }
-            addView(logo, LinearLayout.LayoutParams(dp(72), dp(44)).apply { marginEnd = dp(12) })
+            addView(logo, LinearLayout.LayoutParams(dp(96), dp(58)).apply { marginEnd = dp(14) })
             addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            // rechts wie am Fernseher: Trennstrich, gewählte Senderliste und Uhrzeit
+            addView(View(context).apply { setBackgroundColor(Color.argb(0x33, 0xFF, 0xFF, 0xFF)) },
+                LinearLayout.LayoutParams(dp(1), dp(56)).apply { marginStart = dp(16); marginEnd = dp(14) })
+            addView(side, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             visibility = View.GONE
         }
         root.addView(
@@ -320,7 +384,21 @@ class TtSurfaceRenderer(
             visibility = View.GONE
         }
         root.addView(message, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message)
+        // Ladebild beim Umschalten: großes Logo und Name auf Schwarz (verdeckt das letzte Bild des alten Senders)
+        val loadingLogo = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        val loadingName = text(22f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER }
+        val loading = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+            addView(loadingLogo, LinearLayout.LayoutParams(dp(200), dp(120)))
+            addView(loadingName, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            addView(ProgressBar(context).apply { indeterminateTintList = ColorStateList.valueOf(ACCENT) },
+                LinearLayout.LayoutParams(dp(36), dp(36)).apply { topMargin = dp(16) })
+            visibility = View.GONE
+        }
+        root.addView(loading, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, loading, loadingLogo, loadingName)
     }
 
     private companion object {
