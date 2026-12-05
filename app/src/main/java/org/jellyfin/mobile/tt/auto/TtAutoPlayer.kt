@@ -8,6 +8,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,12 +48,28 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     private val mediaSourceFactory: MediaSource.Factory by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    val player: ExoPlayer = ExoPlayer.Builder(
-        context,
-        DefaultRenderersFactory(context)
-            .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON),
-    ).build().apply {
+    /**
+     * Ton-Versatz in ms (-1000..+1000): + = Ton später, − = Ton früher (Bild wartet).
+     * Gegen Verzögerung durch Autoradio/Funkadapter: negativen Wert wählen. Wirkt sofort.
+     */
+    @Volatile
+    var audioOffsetMs: Int = 0
+
+    private val renderersFactory = object : DefaultRenderersFactory(context) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? {
+            val sink = super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams) ?: return null
+            // Das Bild richtet sich nach der Ton-Uhr -> deren Position verschieben
+            return object : ForwardingAudioSink(sink) {
+                override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+                    val position = super.getCurrentPositionUs(sourceEnded)
+                    if (position == AudioSink.CURRENT_POSITION_NOT_SET) return position
+                    return (position + audioOffsetMs * 1000L).coerceAtLeast(0)
+                }
+            }
+        }
+    }.setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+
+    val player: ExoPlayer = ExoPlayer.Builder(context, renderersFactory).build().apply {
         applyDefaultAudioAttributes(C.AUDIO_CONTENT_TYPE_MOVIE)
         playWhenReady = true
     }

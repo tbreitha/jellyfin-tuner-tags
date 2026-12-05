@@ -98,6 +98,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         }
         val t = TtLiveTv(carContext, api, user.userId)
         tv = t
+        autoPlayer.audioOffsetMs = t.audioOffsetMs
         val list = runCatching { t.channels() }.getOrElse {
             Timber.e(it, "Sender laden")
             renderer.setMessage("Keine Verbindung zum Jellyfin-Server")
@@ -149,6 +150,13 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
             val list = runCatching { t.channels(force = true) }.getOrDefault(emptyList())
             if (autoPlayer.current == null) list.firstOrNull()?.let(::play)
         }
+    }
+
+    /** Ton-Versatz ändern (wirkt sofort). */
+    fun setAudioOffset(ms: Int) {
+        val t = tv ?: return
+        t.audioOffsetMs = ms
+        autoPlayer.audioOffsetMs = t.audioOffsetMs
     }
 
     /** Qualität geändert: aktuellen Sender neu starten. */

@@ -77,6 +77,9 @@ class TtAutoPreviewActivity : ComponentActivity() {
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> t.neighbour(autoPlayer.current?.id, 1)?.let(::play)
             KeyEvent.KEYCODE_DPAD_DOWN -> t.neighbour(autoPlayer.current?.id, -1)?.let(::play)
+            KeyEvent.KEYCODE_MINUS -> { autoPlayer.audioOffsetMs = -1000; renderer.setMessage("Ton -1000 ms") }
+            KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS -> { autoPlayer.audioOffsetMs = 1000; renderer.setMessage("Ton +1000 ms") }
+            KeyEvent.KEYCODE_0 -> { autoPlayer.audioOffsetMs = 0; renderer.setMessage(null) }
             KeyEvent.KEYCODE_I -> autoPlayer.current?.let { renderer.toggleInfo(it, t.next[it.id], t.logoUrl(it)) }
             else -> return super.onKeyDown(keyCode, event)
         }

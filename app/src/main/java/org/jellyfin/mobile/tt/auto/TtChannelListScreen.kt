@@ -60,7 +60,7 @@ class TtChannelListScreen(
                     .addAction(
                         Action.Builder()
                             .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_tt_settings)).build())
-                            .setOnClickListener { live.safe("Qualität") { screenManager.push(TtQualityScreen(carContext, live)) } }.build(),
+                            .setOnClickListener { live.safe("Qualität") { screenManager.push(TtSettingsScreen(carContext, live)) } }.build(),
                     )
                     .build(),
             )
@@ -179,5 +179,69 @@ class TtQualityScreen(carContext: CarContext, private val live: TtLiveScreen) : 
             "2 Mbit/s – wenig Datenvolumen" to 2_000_000,
             "1 Mbit/s – schwacher Empfang" to 1_000_000,
         )
+    }
+}
+
+/** Tuner-Tags: Einstellungen für Android Auto (Qualität, Ton-Versatz). */
+class TtSettingsScreen(carContext: CarContext, private val live: TtLiveScreen) : Screen(carContext) {
+    @Suppress("DEPRECATION")
+    override fun onGetTemplate(): Template {
+        val tv = live.tv
+        val bitrate = tv?.bitrate ?: TtLiveTv.DEFAULT_BITRATE
+        val offset = tv?.audioOffsetMs ?: 0
+        val items = ItemList.Builder()
+            .addItem(
+                Row.Builder().setTitle("Qualität").addText("${bitrate / 1_000_000} Mbit/s").setBrowsable(true)
+                    .setOnClickListener { live.safe("Qualität") { screenManager.push(TtQualityScreen(carContext, live)) } }.build(),
+            )
+            .addItem(
+                Row.Builder().setTitle("Ton-Versatz").addText(TtAudioOffsetScreen.label(offset)).setBrowsable(true)
+                    .setOnClickListener { live.safe("Ton-Versatz") { screenManager.push(TtAudioOffsetScreen(carContext, live)) } }.build(),
+            )
+        return ListTemplate.Builder().setTitle("Einstellungen").setHeaderAction(Action.BACK).setSingleList(items.build()).build()
+    }
+}
+
+/** Tuner-Tags: Ton-Versatz -1000..+1000 ms einstellen (0 = Mitte), wirkt sofort. */
+class TtAudioOffsetScreen(carContext: CarContext, private val live: TtLiveScreen) : Screen(carContext) {
+    private fun change(delta: Int?) {
+        val tv = live.tv ?: return
+        val value = if (delta == null) 0 else (tv.audioOffsetMs + delta).coerceIn(-TtLiveTv.MAX_AUDIO_OFFSET, TtLiveTv.MAX_AUDIO_OFFSET)
+        live.setAudioOffset(value)
+        invalidate()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onGetTemplate(): Template {
+        val offset = live.tv?.audioOffsetMs ?: 0
+        val items = ItemList.Builder()
+        for ((title, delta) in STEPS) {
+            items.addItem(
+                Row.Builder().setTitle(title)
+                    .setOnClickListener { live.safe("Ton-Versatz") { change(delta) } }
+                    .build(),
+            )
+        }
+        return ListTemplate.Builder()
+            .setTitle("Ton: ${label(offset)}")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(items.build())
+            .build()
+    }
+
+    companion object {
+        private val STEPS = listOf(
+            "Ton früher  −100 ms" to -100,
+            "Ton früher  −20 ms" to -20,
+            "Ton später  +20 ms" to 20,
+            "Ton später  +100 ms" to 100,
+            "Zurücksetzen (0 ms)" to null,
+        )
+
+        fun label(ms: Int): String = when {
+            ms == 0 -> "0 ms (Mitte)"
+            ms < 0 -> "$ms ms (früher)"
+            else -> "+$ms ms (später)"
+        }
     }
 }
