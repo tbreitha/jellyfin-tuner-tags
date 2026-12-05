@@ -74,8 +74,12 @@ class TouchActivity : ComponentActivity() {
 				val w = web
 				when {
 					fullscreenView != null -> fullscreenCallback?.onCustomViewHidden()
-					w != null && w.canGoBack() -> w.goBack()
-					else -> finish()
+					w == null -> finish()
+					// Live TV im Player: erst Senderleiste, dann Player verlassen (regelt die Weboberfläche)
+					playerPage -> w.evaluateJavascript(
+						"(function(){try{return !!(window.ttAppBack&&window.ttAppBack());}catch(e){return false;}})()"
+					) { handled -> if (handled != "true") w.evaluateJavascript("history.back()", null) }
+					else -> normalBack(w)
 				}
 			}
 		})
@@ -201,6 +205,10 @@ class TouchActivity : ComponentActivity() {
 			}
 		}
 		if (state != null) w.restoreState(state) else w.loadUrl("$server/web/index.html")
+	}
+
+	private fun normalBack(w: WebView) {
+		if (w.canGoBack()) w.goBack() else finish()
 	}
 
 	private fun setVollbild(on: Boolean) {
