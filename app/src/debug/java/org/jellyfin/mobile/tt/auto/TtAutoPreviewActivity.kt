@@ -80,6 +80,7 @@ class TtAutoPreviewActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MINUS -> { autoPlayer.audioOffsetMs = -1000; renderer.setMessage("Ton -1000 ms") }
             KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS -> { autoPlayer.audioOffsetMs = 1000; renderer.setMessage("Ton +1000 ms") }
             KeyEvent.KEYCODE_0 -> { autoPlayer.audioOffsetMs = 0; renderer.setMessage(null) }
+            KeyEvent.KEYCODE_S -> { val d = window.decorView; renderer.onStableAreaChanged(android.graphics.Rect(300, 0, d.width, d.height)) }
             KeyEvent.KEYCODE_I -> autoPlayer.current?.let { renderer.toggleInfo(it, t.next[it.id], t.logoUrl(it)) }
             else -> return super.onKeyDown(keyCode, event)
         }

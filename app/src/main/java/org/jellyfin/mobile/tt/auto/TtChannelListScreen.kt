@@ -22,8 +22,12 @@ import org.jellyfin.sdk.model.api.BaseItemDto
 class TtChannelListScreen(
     carContext: CarContext,
     private val live: TtLiveScreen,
-    private val offset: Int = 0,
+    /** Start in der Liste; null = beim laufenden Sender (ein Sender davor). */
+    private val startOffset: Int? = null,
 ) : Screen(carContext), DefaultLifecycleObserver {
+    private val first = startOffset == null
+    private var offset = startOffset ?: 0
+
     private var channels: List<BaseItemDto>? = null
 
     init {
@@ -33,7 +37,13 @@ class TtChannelListScreen(
     override fun onCreate(owner: LifecycleOwner) {
         val tv = live.tv ?: return
         lifecycleScope.launch {
-            channels = runCatching { tv.channels() }.getOrDefault(emptyList())
+            val list = runCatching { tv.channels() }.getOrDefault(emptyList())
+            if (startOffset == null) {
+                // beim laufenden Sender anfangen (Android Auto kann Listen nicht an eine Stelle scrollen)
+                val index = list.indexOfFirst { it.id == live.currentChannelId }
+                offset = if (index > 0) index - 1 else 0
+            }
+            channels = list
             invalidate()
         }
     }
@@ -47,9 +57,9 @@ class TtChannelListScreen(
         val tv = live.tv
         val listName = tv?.selectedList?.ifBlank { null } ?: "Alle Sender"
         val builder = ListTemplate.Builder()
-            .setTitle(if (offset == 0) listName else "$listName (ab ${offset + 1})")
+            .setTitle(listName)
             .setHeaderAction(Action.BACK)
-        if (offset == 0) {
+        if (first) {
             // Kopfzeile: höchstens 2 Knöpfe, davon nur 1 mit Text (Regel der Android-Auto-Bibliothek)
             builder.setActionStrip(
                 ActionStrip.Builder()
@@ -68,14 +78,28 @@ class TtChannelListScreen(
         val all = channels ?: return builder.setLoading(true).build()
 
         val max = limit()
-        val hasMore = all.size - offset > max
-        val page = all.drop(offset).take(if (hasMore) max - 1 else max)
+        val hasPrevious = offset > 0
+        val room = max - (if (hasPrevious) 1 else 0)
+        val hasMore = all.size - offset > room
+        val page = all.drop(offset).take(if (hasMore) room - 1 else room)
         live.loadLogos(page) { invalidate() }
 
         val items = ItemList.Builder().setNoItemsMessage("Keine Sender in dieser Liste")
+        if (hasPrevious) {
+            val previousOffset = (offset - (max - 2).coerceAtLeast(1)).coerceAtLeast(0)
+            items.addItem(
+                Row.Builder()
+                    .setTitle("Frühere Sender …")
+                    .addText("ab ${TtLiveTv.label(all[previousOffset])}")
+                    .setBrowsable(true)
+                    .setOnClickListener { live.safe("Frühere Sender") { screenManager.push(TtChannelListScreen(carContext, live, previousOffset)) } }
+                    .build(),
+            )
+        }
+        val playing = live.currentChannelId
         for (c in page) {
             val row = Row.Builder()
-                .setTitle(TtLiveTv.label(c))
+                .setTitle(if (c.id == playing) "▶ ${TtLiveTv.label(c)}" else TtLiveTv.label(c))
                 .setOnClickListener {
                     live.safe("Sender wählen") {
                         live.play(c)

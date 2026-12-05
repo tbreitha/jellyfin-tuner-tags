@@ -4,6 +4,7 @@ import android.app.Presentation
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
@@ -102,6 +103,9 @@ class TtSurfaceRenderer(
         p.show()
         presentation = p
         views = v
+        surfaceWidth = surfaceContainer.width
+        surfaceHeight = surfaceContainer.height
+        applyArea()
         player.setVideoTextureView(v.texture)
         player.addListener(videoListener)
         player.videoSize.let { videoListener.onVideoSizeChanged(it) }
@@ -109,6 +113,27 @@ class TtSurfaceRenderer(
     }
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) = releaseDisplay()
+
+    // Bereich, den Android Auto nicht mit eigenen Leisten überdeckt -> Bild und Infoleiste dort einpassen
+    private var stableArea: Rect? = null
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
+
+    override fun onStableAreaChanged(stableArea: Rect) {
+        this.stableArea = Rect(stableArea)
+        applyArea()
+    }
+
+    private fun applyArea() {
+        val v = views ?: return
+        val area = stableArea?.takeIf { !it.isEmpty && surfaceWidth > 0 } ?: Rect(0, 0, surfaceWidth, surfaceHeight)
+        val margins = intArrayOf(area.left, area.top, (surfaceWidth - area.right).coerceAtLeast(0), (surfaceHeight - area.bottom).coerceAtLeast(0))
+        (v.aspect.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0], margins[1], margins[2], margins[3]) }
+        v.aspect.requestLayout()
+        val gap = (16 * v.root.resources.displayMetrics.density).toInt()
+        (v.info.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0] + gap, 0, margins[2] + gap, margins[3] + gap) }
+        v.info.requestLayout()
+    }
 
     override fun onClick(x: Float, y: Float) = onTap()
 

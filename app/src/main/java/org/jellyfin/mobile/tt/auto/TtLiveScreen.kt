@@ -50,6 +50,9 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     var tv: TtLiveTv? = null
         private set
 
+    /** Gerade laufender Sender (für die Senderliste). */
+    val currentChannelId: UUID? get() = autoPlayer.current?.id
+
     /** Senderlogos für die Listen (Bitmap je Sender). */
     val logos = HashMap<UUID, Bitmap>()
 
