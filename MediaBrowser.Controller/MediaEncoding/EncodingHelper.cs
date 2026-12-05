@@ -7327,6 +7327,13 @@ namespace MediaBrowser.Controller.MediaEncoding
             }
         }
 
+        /// <summary>
+        /// Gets the ffmpeg analyze duration for already probed live streams (Tuner-Tags; default 1000 ms,
+        /// env JELLYFIN_TT_LIVE_ANALYZE_MS, upstream 3000).
+        /// </summary>
+        private static int LiveAnalyzeDurationMs { get; } =
+            int.TryParse(Environment.GetEnvironmentVariable("JELLYFIN_TT_LIVE_ANALYZE_MS"), out var ms) && ms is >= 200 and <= 10000 ? ms : 1000;
+
         private string GetFfmpegAnalyzeDurationArg(EncodingJobInfo state)
         {
             var analyzeDurationArgument = string.Empty;
@@ -7337,7 +7344,16 @@ namespace MediaBrowser.Controller.MediaEncoding
 
             if (state.MediaSource.AnalyzeDurationMs > 0)
             {
-                analyzeDurationArgument = "-analyzeduration " + (state.MediaSource.AnalyzeDurationMs.Value * 1000).ToString(CultureInfo.InvariantCulture);
+                var ms = state.MediaSource.AnalyzeDurationMs.Value;
+
+                // Tuner-Tags: the live stream was already probed when it was opened (streams are known),
+                // so ffmpeg needs less time before it starts writing segments -> faster channel switching.
+                if (state.MediaSource.IsInfiniteStream && state.MediaSource.MediaStreams?.Count > 0)
+                {
+                    ms = Math.Min(ms, LiveAnalyzeDurationMs);
+                }
+
+                analyzeDurationArgument = "-analyzeduration " + (ms * 1000L).ToString(CultureInfo.InvariantCulture);
             }
             else if (!string.IsNullOrEmpty(ffmpegAnalyzeDuration))
             {

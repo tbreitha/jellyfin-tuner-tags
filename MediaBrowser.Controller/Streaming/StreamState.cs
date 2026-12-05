@@ -95,7 +95,9 @@ public class StreamState : EncodingJobInfo, IDisposable
 
                 if (IsSegmentedLiveStream)
                 {
-                    return 3;
+                    // Tuner-Tags: short segments for live TV so the browser can start (and zap) sooner.
+                    // Override with JELLYFIN_TT_LIVE_SEGMENT (seconds, upstream default 3).
+                    return LiveSegmentLength;
                 }
 
                 return 6;
@@ -104,6 +106,12 @@ public class StreamState : EncodingJobInfo, IDisposable
             return 3;
         }
     }
+
+    /// <summary>
+    /// Gets the HLS segment length for live TV stream copy (Tuner-Tags; default 1 s, env JELLYFIN_TT_LIVE_SEGMENT).
+    /// </summary>
+    public static int LiveSegmentLength { get; } =
+        int.TryParse(Environment.GetEnvironmentVariable("JELLYFIN_TT_LIVE_SEGMENT"), out var seconds) && seconds is > 0 and <= 10 ? seconds : 1;
 
     /// <summary>
     /// Gets the minimum number of segments.
