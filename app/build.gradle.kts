@@ -31,7 +31,7 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        // Tuner-Tags: eigene App-ID ("Jellyfin TT Mobil"), installierbar neben der offiziellen App
+        // Tuner-Tags: eigene App-ID ("Jellyfin AA"), installierbar neben der offiziellen App
         applicationId = "de.koweco.jellyfin.mobile"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
@@ -124,7 +124,7 @@ android {
     }
 }
 
-base.archivesName.set("jellyfin-tt-mobil-v${project.getVersionName()}")
+base.archivesName.set("jellyfin-aa-v${project.getVersionName()}")
 
 dependencies {
     val proprietaryImplementation by configurations

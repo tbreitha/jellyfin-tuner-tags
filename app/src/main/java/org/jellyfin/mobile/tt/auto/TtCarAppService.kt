@@ -7,7 +7,7 @@ import androidx.car.app.Session
 import androidx.car.app.validation.HostValidator
 
 /**
- * Tuner-Tags: Android-Auto-Einstieg „Jellyfin TT Live TV“.
+ * Tuner-Tags: Android-Auto-Einstieg „Jellyfin AA Live TV“.
  *
  * Meldet sich als Navigations-App an, weil nur diese frei auf das Autodisplay zeichnen dürfen – darauf läuft das
  * Live-TV-Bild. Android Auto zeigt solche Apps ohne Play Store nur mit „Unbekannte Quellen“ in den

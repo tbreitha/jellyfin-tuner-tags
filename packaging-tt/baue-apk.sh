@@ -1,16 +1,16 @@
 #!/bin/bash
-# Baut die signierte Release-APK von "Jellyfin TT Mobil" (Handy/Tablet-App mit Android-Auto-Live-TV).
-#   REV=<n> packaging-tt/baue-apk.sh          -> Version <basis>-tt.<n>
-# Umgebung: ABLAGE=<ordner> (Standard /mnt/data/Software/jellyfin-tuner-tags/android-mobile, "-" = keine Ablage;
+# Baut die signierte Release-APK von "Jellyfin AA" (Handy/Tablet-App mit Android-Auto-Live-TV).
+#   REV=<n> packaging-tt/baue-apk.sh          -> Version <basis>-aa.<n>
+# Umgebung: ABLAGE=<ordner> (Standard /mnt/data/Software/jellyfin-tuner-tags/android-aa, "-" = keine Ablage;
 #           vorhandene Dateien werden nie überschrieben), KEYS=<ordner mit jellyfin-tt.jks/.pass>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${REV:?REV=<n> angeben}"
 BASIS=2.7.1
-VERSION="$BASIS-tt.$REV"
+VERSION="$BASIS-aa.$REV"
 KEYS="${KEYS:-$HOME/.android-keys}"
-ABLAGE="${ABLAGE:-/mnt/data/Software/jellyfin-tuner-tags/android-mobile}"
-DATEI="jellyfin-tt-mobil_${VERSION}.apk"
+ABLAGE="${ABLAGE:-/mnt/data/Software/jellyfin-tuner-tags/android-aa}"
+DATEI="jellyfin-aa_${VERSION}.apk"
 if [ "$ABLAGE" != - ] && [ -e "$ABLAGE/$DATEI" ]; then echo "$DATEI liegt schon in $ABLAGE – REV erhöhen."; exit 1; fi
 
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"

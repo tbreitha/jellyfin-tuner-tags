@@ -18,7 +18,7 @@ object TtCrashReport {
     @Volatile private var installed = false
 
     private fun text(where: String, e: Throwable) =
-        "Jellyfin TT Mobil – Android Auto\nZeit: ${LocalDateTime.now()}\nOrt: $where\n\n${e.stackTraceToString()}"
+        "Jellyfin AA – Android Auto\nZeit: ${LocalDateTime.now()}\nOrt: $where\n\n${e.stackTraceToString()}"
 
     /** Fehler melden (ohne Absturz). */
     suspend fun report(api: ApiClient, where: String, e: Throwable) {

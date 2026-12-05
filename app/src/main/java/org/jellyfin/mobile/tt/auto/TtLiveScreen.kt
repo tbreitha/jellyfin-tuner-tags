@@ -93,7 +93,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     private suspend fun connect() {
         val user = runCatching { controller.loadSavedServerUser() }.getOrNull()?.user
         if (user?.accessToken == null) {
-            renderer.setMessage("Bitte zuerst in der App „Jellyfin TT“ auf dem Handy anmelden.")
+            renderer.setMessage("Bitte zuerst in der App „Jellyfin AA“ auf dem Handy anmelden.")
             return
         }
         val t = TtLiveTv(carContext, api, user.userId)
