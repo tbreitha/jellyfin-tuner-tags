@@ -86,7 +86,10 @@ Erweiterungen dieses Servers. Wird **neben** der offiziellen App installiert (ei
   nach dem Schauen steht der Fokus wieder auf dem zuletzt gesehenen Sender.
 - **Senderleiste beim Fernsehen:** Zurück blendet links eine halbtransparente Senderliste ein (Logo, laufende und
   nächste Sendung); ▲▼ wählen, OK schaltet um, zweimal Zurück führt zur Kanalansicht.
-- **Kanal +/−** schaltet in der gewählten Liste weiter, **0** springt zum zuletzt gesehenen Sender (hin und her).
+- **Kanal +/−** schaltet in der gewählten Liste weiter (bei offener Senderleiste: seitenweise blättern),
+  **0** springt zum zuletzt gesehenen Sender (hin und her), **Zifferntasten** wählen die Sendernummer.
+- **Infoleiste wie beim Sat-Receiver:** nach jedem Umschalten unten mittig Logo, Nummer und Name, laufende Sendung
+  mit Fortschritt, nächste Sendung mit Startzeit, gewählte Liste und Uhrzeit.
 - **Senderliste wählen** (Tuner-Tags, z. B. IPTV/SAT) – Kanäle, Guide und Übersicht zeigen nur diese Liste.
 - **Multiview** in der oberen Leiste: zwei Sender nebeneinander, ◀ ▶ wechselt Bild und Ton, OK öffnet die
   Senderauswahl mit Logo und EPG.
