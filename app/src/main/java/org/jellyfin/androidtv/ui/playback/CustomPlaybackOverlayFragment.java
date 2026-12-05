@@ -139,6 +139,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private org.jellyfin.androidtv.tt.LiveChannelPanel ttPanel;
     // zuletzt gesehener Sender (Taste 0 springt hin und her)
     private UUID ttPreviousChannel;
+    // Zifferneingabe der Sendernummer
+    private final StringBuilder ttDigits = new StringBuilder();
+    private final Runnable ttDigitsCommit = this::ttCommitDigits;
     private final Lazy<BackgroundService> backgroundService = inject(BackgroundService.class);
     private final Lazy<ImageHelper> imageHelper = inject(ImageHelper.class);
 
@@ -681,9 +684,55 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         return true;
     }
 
-    /** Kanal +/- schaltet in der gewählten Liste weiter, 0 springt zum zuletzt gesehenen Sender. */
+    private int ttDigit(int keyCode) {
+        if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) return keyCode - KeyEvent.KEYCODE_0;
+        if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_9) return keyCode - KeyEvent.KEYCODE_NUMPAD_0;
+        return -1;
+    }
+
+    private void ttCommitDigits() {
+        mHandler.removeCallbacks(ttDigitsCommit);
+        String number = ttDigits.toString();
+        ttDigits.setLength(0);
+        if (ttPanel == null) return;
+        ttPanel.showDigits("");
+        if (number.isEmpty()) return;
+        UUID target = ttPanel.findByNumber(number);
+        PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+        BaseItemDto playing = controller != null ? controller.getCurrentlyPlayingItem() : null;
+        if (target != null && (playing == null || !target.equals(playing.getId()))) {
+            ttPanel.hide();
+            if (leanbackOverlayFragment != null) {
+                leanbackOverlayFragment.setShouldShowOverlay(false);
+                leanbackOverlayFragment.hideOverlay();
+            }
+            ttSwitchChannel(target);
+        }
+    }
+
+    /** Kanal +/- schaltet in der gewählten Liste weiter, 0 springt zum zuletzt gesehenen Sender, Ziffern wählen die Nummer. */
     private boolean ttHandleZapKey(int keyCode) {
         if (ttPanel == null) return false;
+        PlaybackController liveCheck = playbackControllerContainer.getValue().getPlaybackController();
+        if (liveCheck == null || !liveCheck.isLiveTv()) return false;
+        int digit = ttDigit(keyCode);
+        // Zifferneingabe: 1-9 beginnt, 0 nur nach anderen Ziffern (0 allein = vorheriger Sender)
+        if (digit > 0 || (digit == 0 && ttDigits.length() > 0)) {
+            if (leanbackOverlayFragment != null) {
+                leanbackOverlayFragment.setShouldShowOverlay(false);
+                leanbackOverlayFragment.hideOverlay();
+            }
+            if (ttDigits.length() >= 4) ttDigits.setLength(0);
+            ttDigits.append(digit);
+            ttPanel.showDigits(ttDigits.toString());
+            mHandler.removeCallbacks(ttDigitsCommit);
+            mHandler.postDelayed(ttDigitsCommit, 2000);
+            return true;
+        }
+        if (ttDigits.length() > 0 && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+            ttCommitDigits();
+            return true;
+        }
         boolean up = keyCode == KeyEvent.KEYCODE_CHANNEL_UP;
         boolean down = keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN;
         boolean zero = keyCode == KeyEvent.KEYCODE_0 || keyCode == KeyEvent.KEYCODE_NUMPAD_0;
@@ -693,8 +742,17 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         BaseItemDto playing = controller.getCurrentlyPlayingItem();
         UUID current = playing != null ? playing.getId() : null;
         UUID target = zero ? ttPreviousChannel : ttPanel.neighbour(current, up ? 1 : -1);
+        if (leanbackOverlayFragment != null) {
+            leanbackOverlayFragment.setShouldShowOverlay(false);
+            leanbackOverlayFragment.hideOverlay();
+        }
         if (target != null && !target.equals(current)) {
             ttPanel.hide();
+            // Steuerleiste unten ausblenden, damit sie das Sender-Banner nicht verdeckt
+            if (leanbackOverlayFragment != null) {
+                leanbackOverlayFragment.setShouldShowOverlay(false);
+                leanbackOverlayFragment.hideOverlay();
+            }
             ttSwitchChannel(target);
         }
         return true;
@@ -1330,7 +1388,13 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             }
             // Update the logo
             String imageUrl = imageHelper.getValue().getLogoImageUrl(current, 440);
-            if (imageUrl != null) {
+            if (ttPanel != null && playbackControllerContainer.getValue().getPlaybackController().isLiveTv()) {
+                // Tuner-Tags: bei Live TV statt des schlichten Titels das Sender-Banner (Logo, Sendung, danach)
+                binding.itemLogo.setVisibility(View.GONE);
+                binding.itemTitle.setVisibility(View.GONE);
+                binding.itemSubtitle.setVisibility(View.GONE);
+                ttPanel.showBanner(current.getId());
+            } else if (imageUrl != null) {
                 binding.itemLogo.setVisibility(View.VISIBLE);
                 binding.itemTitle.setVisibility(View.GONE);
                 binding.itemLogo.setContentDescription(current.getName());

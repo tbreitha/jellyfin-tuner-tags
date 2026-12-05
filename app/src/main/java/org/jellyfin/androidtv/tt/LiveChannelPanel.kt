@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,12 +25,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +85,9 @@ private val uhr = DateTimeFormatter.ofPattern("HH:mm")
 /** Nach so langer Zeit ohne Taste blendet sich die Leiste selbst aus. */
 private const val AUTO_HIDE_MS = 30_000L
 
+/** So lange bleibt das Sender-Banner nach dem Umschalten stehen. */
+private const val BANNER_MS = 6_000L
+
 /**
  * Halbtransparente Senderleiste links über dem laufenden Live-TV-Bild (Tuner-Tags-Variante).
  *
@@ -99,6 +105,10 @@ class LiveChannelPanel(
 	private var current by mutableStateOf<UUID?>(null)
 	private var openCount by mutableLongStateOf(0L)
 	private var focusTick by mutableLongStateOf(0L)
+	private var bannerChannel by mutableStateOf<UUID?>(null)
+	private var bannerTick by mutableLongStateOf(0L)
+	private var bannerVisible by mutableStateOf(false)
+	private var digits by mutableStateOf("")
 	private val data = PanelData()
 	private var loadJob: Job? = null
 	private var loadedAt = 0L
@@ -109,6 +119,21 @@ class LiveChannelPanel(
 		layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 		setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
 		setContent {
+			// Sender-Banner oben links (nach jedem Umschalten einige Sekunden)
+			AnimatedVisibility(
+				visible = bannerVisible && !visible,
+				enter = fadeIn() + slideInVertically { it / 4 },
+				exit = fadeOut(),
+			) {
+				bannerChannel?.let { Banner(data, it, bannerTick) }
+			}
+			// Zifferneingabe oben rechts
+			AnimatedVisibility(visible = digits.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+				NumberInput(data, digits)
+			}
+			LaunchedEffect(bannerTick) {
+				if (bannerTick > 0) { delay(BANNER_MS); bannerVisible = false }
+			}
 			AnimatedVisibility(
 				visible = visible,
 				enter = slideInHorizontally { -it / 3 } + fadeIn(),
@@ -134,10 +159,30 @@ class LiveChannelPanel(
 	/** Senderliste (mit laufender und nächster Sendung) im Hintergrund laden; höchstens alle 60 s neu. */
 	fun preload() {
 		if (loadJob?.isActive == true || System.currentTimeMillis() - loadedAt < 60_000) return
+		loadedAt = System.currentTimeMillis()
 		loadJob = scope.launch { data.load(); loadedAt = System.currentTimeMillis() }
 	}
 
+	/** Zifferneingabe anzeigen ("" = ausblenden). */
+	fun showDigits(value: String) {
+		digits = value
+		preload()
+	}
+
+	/** Sender mit dieser Nummer in der gewählten Liste (null = keiner). */
+	fun findByNumber(number: String): UUID? = data.byNumber(number)?.id
+
+	/** Sender-Banner für den gerade gestarteten Sender einblenden. */
+	fun showBanner(channel: UUID?) {
+		if (channel == null) return
+		bannerChannel = channel
+		bannerTick++
+		bannerVisible = true
+		preload()
+	}
+
 	fun show(currentChannel: UUID?) {
+		bannerVisible = false
 		current = currentChannel
 		openCount++
 		visible = true
@@ -176,6 +221,19 @@ private class PanelData {
 	var tag by mutableStateOf("")
 	var channels by mutableStateOf<List<BaseItemDto>?>(null)
 	var next by mutableStateOf<Map<UUID, Naechste>>(emptyMap())
+
+	fun byNumber(number: String): BaseItemDto? {
+		val n = number.trimStart('0').ifEmpty { "0" }
+		return channels?.firstOrNull { (it.channelNumber?.trim()?.trimStart('0')?.ifEmpty { "0" }) == n }
+	}
+
+	/** Sender für das Banner: aus der Liste, wenn dort die laufende Sendung noch stimmt, sonst frisch vom Server. */
+	suspend fun channel(id: UUID): BaseItemDto? {
+		val cached = channels?.firstOrNull { it.id == id }
+		val endet = cached?.currentProgram?.endDate
+		if (cached != null && endet != null && endet.isAfter(LocalDateTime.now())) return cached
+		return withContext(Dispatchers.IO) { runCatching { api.liveTvApi.getChannel(id).content }.getOrNull() } ?: cached
+	}
 
 	suspend fun load() {
 		val t = channelLists.selected.value
@@ -231,6 +289,9 @@ private fun Panel(
 	val listState = rememberLazyListState()
 	val focus = remember { FocusRequester() }
 	var scrolled by remember { mutableStateOf(false) }
+	val requesters = remember(channels) { List(channels?.size ?: 0) { FocusRequester() } }
+	var focusedIndex by remember { mutableStateOf(-1) }
+	val pageScope = rememberCoroutineScope()
 
 	// zum laufenden Sender springen und ihm den Fokus geben (sobald die Liste da ist)
 	LaunchedEffect(openCount, channels != null, focusTick) {
@@ -275,6 +336,26 @@ private fun Panel(
 						true
 					}
 					code == KeyEvent.KEYCODE_DPAD_LEFT -> true
+					// Kanal +/- (bzw. Bild auf/ab): seitenweise blättern; Kanal + = Richtung höhere Nummern
+					code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_CHANNEL_DOWN ||
+						code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_PAGE_DOWN -> {
+						val list = channels
+						if (e.type == KeyEventType.KeyDown && !list.isNullOrEmpty()) {
+							val seite = (listState.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
+							val vor = code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_PAGE_DOWN
+							val von = if (focusedIndex >= 0) focusedIndex else listState.firstVisibleItemIndex
+							val ziel = (von + if (vor) seite else -seite).coerceIn(0, list.lastIndex)
+							pageScope.launch {
+								listState.scrollToItem((ziel - 3).coerceAtLeast(0))
+								repeat(10) {
+									withFrameNanos { }
+									val r = runCatching { requesters[ziel].requestFocus() }
+									if (r.isSuccess && r.getOrNull() != false) return@launch
+								}
+							}
+						}
+						true
+					}
 					else -> false
 				}
 			}
@@ -292,7 +373,8 @@ private fun Panel(
 						Modifier
 							.fillMaxWidth()
 							.then(if (index == start) Modifier.focusRequester(focus) else Modifier)
-							.onFocusChanged { focused = it.isFocused }
+							.then(if (index < requesters.size) Modifier.focusRequester(requesters[index]) else Modifier)
+							.onFocusChanged { focused = it.isFocused; if (it.isFocused) focusedIndex = index }
 							.background(
 								when {
 									focused -> Color(0x99F97316)
@@ -314,6 +396,114 @@ private fun Panel(
 					) {
 						Zeile(api, c, next[c.id])
 					}
+				}
+			}
+		}
+	}
+}
+
+/** Sender-Banner oben links: kleines Logo, Nummer und Name, laufende Sendung mit Fortschritt, nächste Sendung. */
+@Composable
+private fun Banner(data: PanelData, id: UUID, tick: Long) {
+	val api = koinInject<ApiClient>()
+	val channelLists = koinInject<ChannelLists>()
+	var jetzt by remember { mutableStateOf(LocalDateTime.now()) }
+	LaunchedEffect(Unit) { while (true) { jetzt = LocalDateTime.now(); delay(1_000) } }
+	var c by remember { mutableStateOf<BaseItemDto?>(null) }
+	LaunchedEffect(id, tick) { c = data.channel(id) }
+	val ch = c ?: return
+	val danach = data.next[id]
+	Box(Modifier.fillMaxSize().padding(bottom = 56.dp), contentAlignment = Alignment.BottomCenter) {
+		Row(
+			Modifier
+				.widthIn(min = 900.dp, max = 1240.dp)
+				.background(Color(0xCC0B1220), RoundedCornerShape(16.dp))
+				.border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+				.padding(horizontal = 18.dp, vertical = 12.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			val tag = ch.imageTags?.get(ImageType.PRIMARY)
+			if (tag != null) {
+				Box(Modifier.size(width = 80.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+					AsyncImage(
+						url = api.imageApi.getItemImageUrl(itemId = ch.id, imageType = ImageType.PRIMARY, tag = tag, maxHeight = 120),
+						aspectRatio = 5f / 3f,
+						modifier = Modifier.fillMaxSize(),
+					)
+				}
+				Spacer(Modifier.width(16.dp))
+			}
+			Column(Modifier.weight(1f, fill = false).widthIn(min = 320.dp)) {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					ch.channelNumber?.let {
+						Text(it, fontSize = 24.sp, color = Akzent, fontWeight = FontWeight.Bold)
+						Spacer(Modifier.width(10.dp))
+					}
+					Text(ch.name.orEmpty(), fontSize = 24.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				}
+				val p = ch.currentProgram
+				if (p?.name != null) {
+					val zeit = listOfNotNull(p.startDate?.format(uhr), p.endDate?.format(uhr)).joinToString("–")
+					Text("$zeit  ${p.name}", fontSize = 17.sp, color = Color(0xFFE5E7EB), maxLines = 1, overflow = TextOverflow.Ellipsis)
+					Box(Modifier.padding(top = 5.dp).width(560.dp).height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
+						Box(Modifier.fillMaxWidth(anteil(p.startDate, p.endDate)).height(4.dp).background(Akzent, RoundedCornerShape(2.dp)))
+					}
+				}
+				if (danach?.name != null) {
+					Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+						Text(stringResource(R.string.tt_live_panel_next), fontSize = 15.sp, color = Color(0xFF9CA3AF))
+						Spacer(Modifier.width(8.dp))
+						Text(danach.start?.format(uhr).orEmpty(), fontSize = 16.sp, color = Akzent, fontWeight = FontWeight.Bold)
+						Spacer(Modifier.width(8.dp))
+						Text(danach.name, fontSize = 16.sp, color = Color(0xFFD1D5DB), maxLines = 1, overflow = TextOverflow.Ellipsis)
+					}
+				}
+			}
+			// rechts: gewählte Liste und Uhrzeit (wie bei einem Sat-Receiver)
+			Spacer(Modifier.width(28.dp))
+			Box(Modifier.width(1.dp).height(72.dp).background(Color(0x33FFFFFF)))
+			Spacer(Modifier.width(24.dp))
+			Column(horizontalAlignment = Alignment.CenterHorizontally) {
+				val liste = channelLists.selected.value.ifBlank { stringResource(R.string.tt_all_channels) }
+				Text(
+					liste, fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Bold,
+					modifier = Modifier.background(Color(0x66F97316), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
+				)
+				Spacer(Modifier.height(6.dp))
+				Text(jetzt.format(uhr), fontSize = 34.sp, color = Color.White, fontWeight = FontWeight.Bold)
+			}
+		}
+	}
+}
+
+/** Eingetippte Sendernummer oben rechts, mit dem passenden Sender (falls vorhanden). */
+@Composable
+private fun NumberInput(data: PanelData, digits: String) {
+	val api = koinInject<ApiClient>()
+	val treffer = data.byNumber(digits)
+	Box(Modifier.fillMaxSize().padding(top = 40.dp, end = 48.dp), contentAlignment = Alignment.TopEnd) {
+		Column(
+			Modifier
+				.background(Color(0xCC0B1220), RoundedCornerShape(14.dp))
+				.border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+				.padding(horizontal = 22.dp, vertical = 12.dp),
+			horizontalAlignment = Alignment.End,
+		) {
+			Text(digits.padEnd(maxOf(digits.length + 1, 3), '_').toCharArray().joinToString(" "), fontSize = 44.sp, color = Akzent, fontWeight = FontWeight.Bold)
+			if (treffer != null) {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					val tag = treffer.imageTags?.get(ImageType.PRIMARY)
+					if (tag != null) {
+						Box(Modifier.size(width = 50.dp, height = 30.dp)) {
+							AsyncImage(
+								url = api.imageApi.getItemImageUrl(itemId = treffer.id, imageType = ImageType.PRIMARY, tag = tag, maxHeight = 80),
+								aspectRatio = 5f / 3f,
+								modifier = Modifier.fillMaxSize(),
+							)
+						}
+						Spacer(Modifier.width(10.dp))
+					}
+					Text(treffer.name.orEmpty(), fontSize = 18.sp, color = Color.White, maxLines = 1)
 				}
 			}
 		}
