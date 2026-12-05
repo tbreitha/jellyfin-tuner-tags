@@ -53,7 +53,23 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     /** Senderlogos für die Listen (Bitmap je Sender). */
     val logos = HashMap<UUID, Bitmap>()
 
+    /** Fehler beim Bedienen: melden und anzeigen statt Absturz. */
+    private val errors = TtCrashReport.handler(api, "Android Auto") { e ->
+        renderer.setMessage("Fehler: ${e.javaClass.simpleName}")
+    }
+
+    /** Knopfdruck abgesichert ausführen. */
+    fun safe(where: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            renderer.setMessage("Fehler: ${e.javaClass.simpleName}")
+            lifecycleScope.launch(errors) { TtCrashReport.report(api, where, e) }
+        }
+    }
+
     init {
+        TtCrashReport.install(api)
         lifecycle.addObserver(this)
         renderer.onTap = { toggleInfo() }
         renderer.onSwipe = { zap(it) }
@@ -64,7 +80,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(renderer)
         renderer.setMessage("Verbinde mit Jellyfin …")
         watchSpeed()
-        lifecycleScope.launch { connect() }
+        lifecycleScope.launch(errors) { connect() }
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -104,7 +120,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         t.lastChannelId = channel.id
         renderer.setMessage(if (moving) DRIVING else null)
         renderer.showInfo(channel, t.next[channel.id], t.logoUrl(channel))
-        lifecycleScope.launch {
+        lifecycleScope.launch(errors) {
             autoPlayer.play(channel, t.bitrate).onFailure {
                 Timber.e(it, "Wiedergabe")
                 renderer.setMessage("Sender kann nicht abgespielt werden")
@@ -115,7 +131,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
 
     fun zap(step: Int) {
         val t = tv ?: return
-        lifecycleScope.launch {
+        lifecycleScope.launch(errors) {
             runCatching { t.channels() } // Liste ggf. auffrischen (60 s Zwischenspeicher)
             t.neighbour(autoPlayer.current?.id, step)?.let(::play)
         }
@@ -129,7 +145,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     /** Senderliste gewechselt: neu laden, laufender Sender bleibt. */
     fun listChanged() {
         val t = tv ?: return
-        lifecycleScope.launch {
+        lifecycleScope.launch(errors) {
             val list = runCatching { t.channels(force = true) }.getOrDefault(emptyList())
             if (autoPlayer.current == null) list.firstOrNull()?.let(::play)
         }
@@ -157,7 +173,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         val t = tv ?: return
         val missing = channels.filter { it.id !in logos }
         if (missing.isEmpty()) return
-        lifecycleScope.launch {
+        lifecycleScope.launch(errors) {
             val loader = SingletonImageLoader.get(carContext)
             for (c in missing) {
                 val url = t.logoUrl(c) ?: continue
@@ -205,7 +221,8 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     private fun icon(@DrawableRes res: Int) = CarIcon.Builder(IconCompat.createWithResource(carContext, res)).build()
 
     private fun action(@DrawableRes res: Int, title: String? = null, onClick: () -> Unit): Action =
-        Action.Builder().setIcon(icon(res)).apply { if (title != null) setTitle(title) }.setOnClickListener(onClick).build()
+        Action.Builder().setIcon(icon(res)).apply { if (title != null) setTitle(title) }
+            .setOnClickListener { safe(title ?: "Knopf") { onClick() } }.build()
 
     override fun onGetTemplate(): Template {
         val strip = ActionStrip.Builder()

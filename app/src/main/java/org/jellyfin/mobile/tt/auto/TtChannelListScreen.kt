@@ -15,6 +15,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.jellyfin.mobile.R
 import org.jellyfin.sdk.model.api.BaseItemDto
 
 /** Tuner-Tags: Senderliste in Android Auto (Logo, Nummer, Name, laufende Sendung), seitenweise. */
@@ -49,10 +50,18 @@ class TtChannelListScreen(
             .setTitle(if (offset == 0) listName else "$listName (ab ${offset + 1})")
             .setHeaderAction(Action.BACK)
         if (offset == 0) {
+            // Kopfzeile: höchstens 2 Knöpfe, davon nur 1 mit Text (Regel der Android-Auto-Bibliothek)
             builder.setActionStrip(
                 ActionStrip.Builder()
-                    .addAction(Action.Builder().setTitle("Liste").setOnClickListener { screenManager.push(TtListPickerScreen(carContext, live)) }.build())
-                    .addAction(Action.Builder().setTitle("Qualität").setOnClickListener { screenManager.push(TtQualityScreen(carContext, live)) }.build())
+                    .addAction(
+                        Action.Builder().setTitle("Liste")
+                            .setOnClickListener { live.safe("Liste") { screenManager.push(TtListPickerScreen(carContext, live)) } }.build(),
+                    )
+                    .addAction(
+                        Action.Builder()
+                            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_tt_settings)).build())
+                            .setOnClickListener { live.safe("Qualität") { screenManager.push(TtQualityScreen(carContext, live)) } }.build(),
+                    )
                     .build(),
             )
         }
@@ -68,8 +77,10 @@ class TtChannelListScreen(
             val row = Row.Builder()
                 .setTitle(TtLiveTv.label(c))
                 .setOnClickListener {
-                    live.play(c)
-                    screenManager.popToRoot()
+                    live.safe("Sender wählen") {
+                        live.play(c)
+                        screenManager.popToRoot()
+                    }
                 }
             TtLiveTv.nowText(c)?.let { row.addText(it) }
             tv?.next?.get(c.id)?.let { n -> row.addText("Danach ${TtLiveTv.time(n.startDate)}  ${n.name.orEmpty()}") }
@@ -83,7 +94,7 @@ class TtChannelListScreen(
                     .setTitle("Weitere Sender …")
                     .addText("ab ${TtLiveTv.label(all[nextOffset])}")
                     .setBrowsable(true)
-                    .setOnClickListener { screenManager.push(TtChannelListScreen(carContext, live, nextOffset)) }
+                    .setOnClickListener { live.safe("Weitere Sender") { screenManager.push(TtChannelListScreen(carContext, live, nextOffset)) } }
                     .build(),
             )
         }
@@ -123,9 +134,11 @@ class TtListPickerScreen(carContext: CarContext, private val live: TtLiveScreen)
                     .setTitle(if (tag.isBlank()) "Alle Sender" else tag)
                     .apply { if (tag.equals(selected, ignoreCase = true)) addText("ausgewählt") }
                     .setOnClickListener {
+                        live.safe("Liste wählen") {
                         live.tv?.selectedList = tag
                         live.listChanged()
                         screenManager.popToRoot()
+                        }
                     }
                     .build(),
             )
@@ -146,9 +159,11 @@ class TtQualityScreen(carContext: CarContext, private val live: TtLiveScreen) : 
                     .setTitle(label)
                     .apply { if (bitrate == current) addText("ausgewählt") }
                     .setOnClickListener {
+                        live.safe("Qualität wählen") {
                         live.tv?.bitrate = bitrate
                         live.replay()
                         screenManager.popToRoot()
+                        }
                     }
                     .build(),
             )
