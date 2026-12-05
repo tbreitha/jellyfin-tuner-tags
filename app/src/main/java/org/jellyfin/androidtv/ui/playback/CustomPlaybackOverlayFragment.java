@@ -1469,6 +1469,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private void prepareChannelAdapter() {
         // create quick channel change row
         TvManager.loadAllChannels(this, response -> {
+            // Tuner-Tags: Player kann inzwischen geschlossen sein (z. B. nach Wiedergabefehler) -> sonst Absturz
+            if (!isAdded() || getContext() == null) return null;
             List<BaseItemDto> channels = TvManager.getAllChannels();
             if (channels == null) return null;
             ArrayObjectAdapter channelAdapter = new ArrayObjectAdapter(new ChannelCardPresenter());

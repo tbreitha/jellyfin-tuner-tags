@@ -264,7 +264,7 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         lastPlaybackError = Instant.now().toEpochMilli();
 
         if (playbackRetries < 3) {
-            if (mFragment != null)
+            if (mFragment != null && mFragment.isAdded())
                 Utils.showToast(mFragment.getContext(), mFragment.getString(R.string.player_error));
             Timber.i("Player error encountered - retrying");
             stop();
@@ -272,7 +272,7 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         } else {
             mPlaybackState = PlaybackState.ERROR;
             if (mFragment != null) {
-                Utils.showToast(mFragment.getContext(), mFragment.getString(R.string.too_many_errors));
+                if (mFragment.isAdded()) Utils.showToast(mFragment.getContext(), mFragment.getString(R.string.too_many_errors));
                 mFragment.closePlayer();
             }
         }

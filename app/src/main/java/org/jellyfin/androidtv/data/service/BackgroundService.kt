@@ -22,6 +22,12 @@ import org.jellyfin.androidtv.util.apiclient.parentBackdropImages
 import org.jellyfin.sdk.Jellyfin
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.imageApi
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ImageType
+import org.jellyfin.sdk.model.api.ItemSortBy
+import kotlinx.coroutines.withContext
+import timber.log.Timber
 import org.jellyfin.sdk.model.api.BaseItemDto
 import java.time.Instant
 import kotlin.time.Duration
@@ -38,7 +44,18 @@ class BackgroundService(
 	companion object {
 		val SLIDESHOW_DURATION = 30.seconds
 		val TRANSITION_DURATION = 800.milliseconds
+
+		// Tuner-Tags: wechselnde Film-/Serien-Hintergründe, wenn das markierte Element kein eigenes Bild hat
+		val AMBIENT_SLIDE_DURATION = 20.seconds
+		const val AMBIENT_COUNT = 6
+		const val AMBIENT_WIDTH = 1280
+		const val AMBIENT_REFRESH_MS = 30 * 60 * 1000L
 	}
+
+	private var ambientUrls = emptyList<String>()
+	private var ambientLoadedAt = 0L
+	private var ambientJob: Job? = null
+	private var ambientActive = false
 
 	// Async
 	private val scope = MainScope()
@@ -74,7 +91,59 @@ class BackgroundService(
 			.map { it.getUrl(api) }
 			.toSet()
 
+		// Tuner-Tags: kein eigenes Bild (Bibliothek, Sender …) -> wechselnde Hintergründe aus der Bibliothek
+		if (backdropUrls.isEmpty()) return setAmbient()
+
 		loadBackgrounds(backdropUrls)
+	}
+
+	/**
+	 * Tuner-Tags: zufällige Film- und Serien-Hintergründe als Diashow (wie in der Weboberfläche).
+	 */
+	fun setAmbient() {
+		val backdropBehavior = userPreferences[UserPreferences.backdropBehavior]
+		if (backdropBehavior == BackdropBehavior.DISABLED) return clearBackgrounds()
+		_blurBackground.value = backdropBehavior == BackdropBehavior.BACKDROP_WITH_BLUR
+
+		val fresh = System.currentTimeMillis() - ambientLoadedAt < AMBIENT_REFRESH_MS
+		// läuft schon -> nichts neu laden (kein Flackern beim Wechsel zwischen Kacheln ohne Bild)
+		if (ambientActive && fresh && (_backgrounds.isNotEmpty() || loadBackgroundsJob?.isActive == true)) {
+			_enabled.value = true
+			return
+		}
+		if (ambientJob?.isActive == true) return
+
+		ambientJob = scope.launch {
+			if (!fresh || ambientUrls.isEmpty()) {
+				ambientUrls = try {
+					withContext(Dispatchers.IO) {
+						val response by api.itemsApi.getItems(
+							includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
+							recursive = true,
+							sortBy = listOf(ItemSortBy.RANDOM),
+							imageTypes = listOf(ImageType.BACKDROP),
+							limit = AMBIENT_COUNT,
+						)
+						response.items.mapNotNull { item ->
+							val tag = item.backdropImageTags?.firstOrNull() ?: return@mapNotNull null
+							api.imageApi.getItemImageUrl(
+								itemId = item.id,
+								imageType = ImageType.BACKDROP,
+								tag = tag,
+								imageIndex = 0,
+								maxWidth = AMBIENT_WIDTH,
+								quality = 80,
+							)
+						}
+					}
+				} catch (err: Exception) {
+					Timber.w(err, "Hintergründe konnten nicht geladen werden")
+					emptyList()
+				}
+				ambientLoadedAt = System.currentTimeMillis()
+			}
+			if (ambientUrls.isEmpty()) clearBackgrounds() else loadBackgrounds(ambientUrls.toSet(), ambient = true)
+		}
 	}
 
 	/**
@@ -99,7 +168,9 @@ class BackgroundService(
 		loadBackgrounds(setOf(splashscreenUrl))
 	}
 
-	private fun loadBackgrounds(backdropUrls: Set<String>) {
+	private fun loadBackgrounds(backdropUrls: Set<String>, ambient: Boolean = false) {
+		if (!ambient) ambientJob?.cancel()
+		ambientActive = ambient
 		if (backdropUrls.isEmpty()) return clearBackgrounds()
 
 		// Re-enable backgrounds if disabled
@@ -122,6 +193,8 @@ class BackgroundService(
 
 	fun clearBackgrounds() {
 		loadBackgroundsJob?.cancel()
+		ambientJob?.cancel()
+		ambientActive = false
 
 		// Re-enable backgrounds if disabled
 		_enabled.value = true
@@ -136,6 +209,7 @@ class BackgroundService(
 	 * Disable the showing of backgrounds until any function manipulating the backgrounds is called.
 	 */
 	fun disable() {
+		ambientJob?.cancel()
 		_enabled.value = false
 	}
 
@@ -153,7 +227,7 @@ class BackgroundService(
 		_currentBackground.value = _backgrounds.getOrNull(_currentIndex)
 
 		// Set timer for next background
-		if (_backgrounds.size > 1) setTimer()
+		if (_backgrounds.size > 1) setTimer(if (ambientActive) AMBIENT_SLIDE_DURATION else SLIDESHOW_DURATION)
 		else updateBackgroundTimerJob?.cancel()
 	}
 

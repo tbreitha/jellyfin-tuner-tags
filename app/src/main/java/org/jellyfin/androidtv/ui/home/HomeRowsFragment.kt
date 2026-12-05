@@ -274,8 +274,8 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		) {
 			if (item !is BaseRowItem) {
 				currentItem = null
-				//fill in default background
-				backgroundService.clearBackgrounds()
+				// Tuner-Tags: wechselnde Film-/Serien-Hintergründe statt leerem Hintergrund
+				backgroundService.setAmbient()
 			} else {
 				currentItem = item
 				currentRow = row as ListRow

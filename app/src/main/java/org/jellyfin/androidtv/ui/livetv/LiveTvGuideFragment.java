@@ -222,6 +222,8 @@ public class LiveTvGuideFragment extends Fragment implements LiveTvGuide, View.O
         mCurrentGuideStart = LocalDateTime.now();
         fillTimeLine(mCurrentGuideStart, getGuideHours());
         TvManager.loadAllChannels(this, ndx -> {
+            // Tuner-Tags: Ansicht kann inzwischen geschlossen sein -> sonst Absturz
+            if (!isAdded() || getContext() == null) return null;
             if (ndx >= PAGE_SIZE) {
                 // last channel is not in first page so grab a set where it will be in the middle
                 ndx = ndx - (PAGE_SIZE / 2);
