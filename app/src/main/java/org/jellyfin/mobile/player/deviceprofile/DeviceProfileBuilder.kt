@@ -155,6 +155,23 @@ class DeviceProfileBuilder(
             }
         }
 
+        // Tuner-Tags: Interlaced-Video (z. B. 1080i bei TV-Sendern) können viele Handy-Decoder nicht abspielen
+        // (kein Bild, kein Ton) -> Server soll solche Quellen umwandeln (mit Deinterlacing) statt durchzureichen.
+        codecProfiles.add(
+            CodecProfile(
+                type = CodecType.VIDEO,
+                applyConditions = listOf(),
+                conditions = listOf(
+                    ProfileCondition(
+                        condition = ProfileConditionType.NOT_EQUALS,
+                        property = ProfileConditionValue.IS_INTERLACED,
+                        value = "true",
+                        isRequired = false,
+                    ),
+                ),
+            ),
+        )
+
         val subtitleProfiles = when {
             appPreferences.exoPlayerDirectPlayAss -> {
                 getSubtitleProfiles(EXO_EMBEDDED_SUBTITLES + SUBTITLES_SSA, EXO_EXTERNAL_SUBTITLES + SUBTITLES_SSA)
