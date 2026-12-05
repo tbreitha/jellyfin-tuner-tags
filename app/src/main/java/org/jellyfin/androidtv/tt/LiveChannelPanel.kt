@@ -89,6 +89,8 @@ private const val AUTO_HIDE_MS = 30_000L
 private const val BANNER_MS = 6_000L
 // Abstand nach unten, wenn die Player-Steuerung eingeblendet ist
 private val BANNER_LIFT = 250.dp
+// Abstand nach unten im Normalfall (ganz unten am Bildrand, noch im sicheren Bereich des Fernsehers)
+private val BANNER_BOTTOM = 20.dp
 
 /**
  * Halbtransparente Senderleiste links über dem laufenden Live-TV-Bild (Tuner-Tags-Variante).
@@ -426,7 +428,7 @@ private fun Banner(data: PanelData, id: UUID, tick: Long, lifted: Boolean) {
 	LaunchedEffect(id, tick) { c = data.channel(id) }
 	val ch = c ?: return
 	val danach = data.next[id]
-	Box(Modifier.fillMaxSize().padding(bottom = if (lifted) BANNER_LIFT else 56.dp), contentAlignment = Alignment.BottomCenter) {
+	Box(Modifier.fillMaxSize().padding(bottom = if (lifted) BANNER_LIFT else BANNER_BOTTOM), contentAlignment = Alignment.BottomCenter) {
 		Row(
 			Modifier
 				.widthIn(min = 900.dp, max = 1240.dp)
