@@ -29,6 +29,9 @@ Dazu gibt es die passende **Android-TV-App „Jellyfin TT“** für die Bedienun
 - **Multiview:** mehrere Sender gleichzeitig, je Bild eine eigene Senderliste (pro Liste ist nur ein Stream möglich),
   Ton auf dem angeklickten Bild, Doppelklick = Vollbild, Senderauswahl mit Logos und laufender Sendung.
 - Multiview und Senderlisten-Auswahl in der Seitenleiste (und im Wisch-Menü).
+- **Im Player (Browser, Handy, Tablet):** Infoleiste wie beim Sat-Receiver nach jedem Umschalten (Logo, jetzt/danach,
+  Liste, Uhrzeit), Senderleiste links (Knopf in der Steuerleiste), **Wischen hoch/runter** schaltet den Sender,
+  Bild auf/ab bzw. Kanal +/−, Zifferneingabe der Sendernummer, **0** bzw. Knopf = letzter Sender.
 - **Senderlisten pro Benutzer:** Der Admin legt im Benutzerprofil fest, welche Listen ein Benutzer sieht
   (z. B. Kinderprofil nur mit einer Liste). Nur Admins können das ändern.
 - Die Listen-Auswahl zeigt nur Tags der Tuner (nicht Jellyfins automatische Tags wie „Kids“).
@@ -45,8 +48,8 @@ Dazu gibt es die passende **Android-TV-App „Jellyfin TT“** für die Bedienun
 Voraussetzung: Ubuntu 22.04 oder neuer, amd64. Keine weiteren Paketquellen nötig.
 
 ```sh
-# Paket aus den Releases laden, z. B. tunertags21
-sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags21_amd64.deb
+# Paket aus den Releases laden, z. B. tunertags22
+sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags22_amd64.deb
 ```
 
 - Weboberfläche: `http://<server>:8096`
@@ -59,13 +62,13 @@ sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags21_amd64.deb
 **Entfernen:** `sudo apt remove jellyfin-tuner-tags` (Daten bleiben) bzw. `sudo apt purge jellyfin-tuner-tags`.
 **Zurück zum offiziellen Jellyfin:** offizielles Paket installieren – es ersetzt dieses Paket, die Daten bleiben.
 
-Prüfsumme: `sha256sum -c jellyfin-tuner-tags_12.4.0+tunertags21_amd64.deb.sha256`
+Prüfsumme: `sha256sum -c jellyfin-tuner-tags_12.4.0+tunertags22_amd64.deb.sha256`
 
 ## Installation (Docker)
 
 ```sh
 # Image laden (aus den Releases)
-zstd -dc jellyfin-tuner-tags-docker_12.4.0-tunertags21_amd64.tar.zst | docker load
+zstd -dc jellyfin-tuner-tags-docker_12.4.0-tunertags22_amd64.tar.zst | docker load
 
 # compose.yaml aus den Releases bzw. packaging/tuner-tags-docker/ – Medienpfad anpassen
 docker compose up -d
@@ -80,7 +83,8 @@ docker compose up -d
 ## Android-TV-App „Jellyfin TT“
 
 Basiert auf [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv) 0.20.1 und nutzt die
-Erweiterungen dieses Servers. Wird **neben** der offiziellen App installiert (eigene App-Kennung `de.koweco.jellyfin.tv`).
+Erweiterungen dieses Servers. **Eine App für alle Geräte:** auf dem Fernseher die TV-Oberfläche, auf Handy und Tablet
+(Touch) die Weboberfläche des Servers im Vollbild – beim ersten Start wird nach der Serveradresse gefragt. Wird **neben** der offiziellen App installiert (eigene App-Kennung `de.koweco.jellyfin.tv`).
 
 - **Live TV öffnet die Kanalansicht:** Senderlogos im 5:3-Format, laufende Sendung mit Uhrzeit und Fortschritt;
   nach dem Schauen steht der Fokus wieder auf dem zuletzt gesehenen Sender.
