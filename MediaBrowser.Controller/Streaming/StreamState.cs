@@ -96,8 +96,8 @@ public class StreamState : EncodingJobInfo, IDisposable
                 if (IsSegmentedLiveStream)
                 {
                     // Tuner-Tags: short segments for live TV so the browser can start (and zap) sooner.
-                    // Override with JELLYFIN_TT_LIVE_SEGMENT (seconds, upstream default 3).
-                    return LiveSegmentLength;
+                    // Override with JELLYFIN_TT_LIVE_SEGMENT (seconds, upstream default 3); remote clients always get 3.
+                    return IsLocalClient ? LiveSegmentLength : 3;
                 }
 
                 return 6;
@@ -106,6 +106,11 @@ public class StreamState : EncodingJobInfo, IDisposable
             return 3;
         }
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the client is in the local network (Tuner-Tags).
+    /// </summary>
+    public bool IsLocalClient { get; set; } = true;
 
     /// <summary>
     /// Gets the HLS segment length for live TV stream copy (Tuner-Tags; default 1 s, env JELLYFIN_TT_LIVE_SEGMENT).

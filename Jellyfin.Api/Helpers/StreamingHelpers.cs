@@ -10,6 +10,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Extensions;
+using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
@@ -80,6 +81,12 @@ public static class StreamingHelpers
             RequestedUrl = url,
             UserAgent = httpRequest.Headers[HeaderNames.UserAgent]
         };
+
+        // Tuner-Tags: short live segments only in the home network; remote clients keep 3 s (more buffer on mobile)
+        if (httpContext.RequestServices.GetService(typeof(INetworkManager)) is INetworkManager networkManager)
+        {
+            state.IsLocalClient = networkManager.IsInLocalNetwork(httpContext.GetNormalizedRemoteIP());
+        }
 
         var userId = httpContext.User.GetUserId();
         if (!userId.IsEmpty())
