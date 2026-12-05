@@ -177,11 +177,18 @@ private fun ChannelsScreen(folder: BaseItemDto?, resumeTick: kotlinx.coroutines.
 		if (handledTick == tick || list.isNullOrEmpty()) return@LaunchedEffect
 		handledTick = tick
 		val recent = LocalDateTime.now().minusHours(12)
-		val byServer = list.withIndex()
+		val server = list.withIndex()
 			.filter { (_, c) -> c.userData?.lastPlayedDate?.isAfter(recent) == true }
-			.maxByOrNull { (_, c) -> c.userData?.lastPlayedDate!! }?.index
+			.maxByOrNull { (_, c) -> c.userData?.lastPlayedDate!! }
 		val byApp = list.indexOfFirst { it.id.toString() == channelLists.lastChannelId }.takeIf { it >= 0 }
-		target = byServer ?: byApp ?: 0
+		// Die Kanalliste kann bis zu 60 s alt sein -> der in der App gemerkte Sender (z. B. aus der Senderleiste
+		// im Player) gewinnt, wenn er neuer ist als der laut Server zuletzt gesehene.
+		val serverAt = server?.value?.userData?.lastPlayedDate?.atZone(java.time.ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L
+		target = when {
+			byApp != null && channelLists.lastChannelAt >= serverAt -> byApp
+			server != null -> server.index
+			else -> byApp ?: 0
+		}
 		gridState.scrollToItem(target)
 		// nach dem Wiederaufbau setzt die App den Fokus selbst auf die Leiste – kurz warten, dann übernehmen
 		repeat(20) {

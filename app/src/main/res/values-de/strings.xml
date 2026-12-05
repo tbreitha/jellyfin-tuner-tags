@@ -710,4 +710,6 @@
     <string name="tt_multiview_loading">Sender wird geöffnet …</string>
     <string name="tt_channels">Kanäle</string>
     <string name="tt_overview">Übersicht</string>
+    <string name="tt_live_panel_hint">▲▼ Sender · OK umschalten · Zurück beenden</string>
+    <string name="tt_live_panel_next">Danach</string>
 </resources>

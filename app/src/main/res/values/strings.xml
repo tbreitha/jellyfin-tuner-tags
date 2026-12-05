@@ -710,4 +710,6 @@
     <string name="tt_multiview_loading">Opening channel …</string>
     <string name="tt_channels">Channels</string>
     <string name="tt_overview">Overview</string>
+    <string name="tt_live_panel_hint">▲▼ channel · OK switch · Back exit</string>
+    <string name="tt_live_panel_next">Next</string>
 </resources>

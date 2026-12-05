@@ -133,6 +133,12 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private final Lazy<PlaybackControllerContainer> playbackControllerContainer = inject(PlaybackControllerContainer.class);
     private final Lazy<CustomMessageRepository> customMessageRepository = inject(CustomMessageRepository.class);
     private final Lazy<NavigationRepository> navigationRepository = inject(NavigationRepository.class);
+    private final Lazy<org.jellyfin.androidtv.tt.ChannelLists> ttChannelLists = inject(org.jellyfin.androidtv.tt.ChannelLists.class);
+
+    // Tuner-Tags: Senderleiste links (Zurück beim Fernsehen)
+    private org.jellyfin.androidtv.tt.LiveChannelPanel ttPanel;
+    // zuletzt gesehener Sender (Taste 0 springt hin und her)
+    private UUID ttPreviousChannel;
     private final Lazy<BackgroundService> backgroundService = inject(BackgroundService.class);
     private final Lazy<ImageHelper> imageHelper = inject(ImageHelper.class);
 
@@ -196,6 +202,12 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         tvGuideBinding = OverlayTvGuideBinding.inflate(inflater, container, false);
         binding.getRoot().addView(tvGuideBinding.getRoot());
         tvGuideBinding.getRoot().setVisibility(View.GONE);
+
+        // Tuner-Tags: Senderleiste
+        ttPanel = new org.jellyfin.androidtv.tt.LiveChannelPanel(requireContext(), binding.getRoot(),
+                androidx.lifecycle.LifecycleOwnerKt.getLifecycleScope(this),
+                id -> { ttSwitchChannel(id); return kotlin.Unit.INSTANCE; },
+                () -> { closePlayer(); return kotlin.Unit.INSTANCE; });
 
         binding.getRoot().setOnTouchListener((v, event) -> {
             //and then manage our fade timer
@@ -299,6 +311,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         playbackControllerContainer.getValue().getPlaybackController().play(startPos);
         leanbackOverlayFragment.updatePlayState();
 
+        // Tuner-Tags: Senderleiste schon vorladen, damit sie bei Zurück sofort gefüllt ist
+        if (ttPanel != null && playbackControllerContainer.getValue().getPlaybackController().isLiveTv()) ttPanel.preload();
+
         // Set initial skip overlay state
         binding.skipOverlay.setSkipUiEnabled(!mIsVisible && !mGuideVisible && !mPopupPanelVisible);
     }
@@ -389,6 +404,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private OnBackPressedCallback backPressedCallback = new OnBackPressedCallback(true) {
         @Override
         public void handleOnBackPressed() {
+            if (ttHandleBack()) return;
             if (mPopupPanelVisible) {
                 // back should just hide the popup panel
                 hidePopupPanel();
@@ -415,6 +431,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                 return true;
             }
         } else if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (ttHandleZapKey(keyCode)) return true;
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
                 event.startTracking();
                 return true;
@@ -500,6 +517,18 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
 
                 if (keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
                     closePlayer();
+                    return true;
+                }
+
+                // Tuner-Tags: Kanal +/- und 0 (letzter Sender)
+                if (ttHandleZapKey(keyCode)) return true;
+
+                // Tuner-Tags: Senderleiste (erstes Zurück öffnet, zweites beendet)
+                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                    if (ttHandleBack()) return true;
+                } else if (ttPanel != null && ttPanel.isVisible()) {
+                    // Taste kam noch bei der Wiedergabe an -> nicht weitergeben, Fokus in die Leiste holen
+                    ttPanel.focusList();
                     return true;
                 }
 
@@ -631,6 +660,51 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         return mCurrentGuideEnd;
     }
 
+    /** Zurück-Taste für die Senderleiste: true = erledigt. */
+    private boolean ttHandleBack() {
+        if (ttPanel == null) return false;
+        if (ttPanel.isVisible()) {
+            ttPanel.hide();
+            closePlayer();
+            return true;
+        }
+        PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+        if (controller == null || !controller.isLiveTv()) return false;
+        if (mPopupPanelVisible || mGuideVisible || mIsVisible) return false;
+        if (leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible()) return false;
+        if (binding != null && binding.skipOverlay.getVisible()) return false;
+
+        leanbackOverlayFragment.setShouldShowOverlay(false);
+        leanbackOverlayFragment.hideOverlay();
+        BaseItemDto playing = controller.getCurrentlyPlayingItem();
+        ttPanel.show(playing != null ? playing.getId() : null);
+        return true;
+    }
+
+    /** Kanal +/- schaltet in der gewählten Liste weiter, 0 springt zum zuletzt gesehenen Sender. */
+    private boolean ttHandleZapKey(int keyCode) {
+        if (ttPanel == null) return false;
+        boolean up = keyCode == KeyEvent.KEYCODE_CHANNEL_UP;
+        boolean down = keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN;
+        boolean zero = keyCode == KeyEvent.KEYCODE_0 || keyCode == KeyEvent.KEYCODE_NUMPAD_0;
+        if (!up && !down && !zero) return false;
+        PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+        if (controller == null || !controller.isLiveTv()) return false;
+        BaseItemDto playing = controller.getCurrentlyPlayingItem();
+        UUID current = playing != null ? playing.getId() : null;
+        UUID target = zero ? ttPreviousChannel : ttPanel.neighbour(current, up ? 1 : -1);
+        if (target != null && !target.equals(current)) {
+            ttPanel.hide();
+            ttSwitchChannel(target);
+        }
+        return true;
+    }
+
+    private void ttSwitchChannel(UUID id) {
+        ttChannelLists.getValue().setLastChannelId(id.toString());
+        switchChannel(id);
+    }
+
     public void switchChannel(UUID id) {
         switchChannel(id, true);
     }
@@ -641,6 +715,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
             if (hideGuide)
                 hideGuide();
         } else {
+            ttPreviousChannel = playbackControllerContainer.getValue().getPlaybackController().getCurrentlyPlayingItem().getId();
             playbackControllerContainer.getValue().getPlaybackController().stop();
             if (hideGuide)
                 hideGuide();

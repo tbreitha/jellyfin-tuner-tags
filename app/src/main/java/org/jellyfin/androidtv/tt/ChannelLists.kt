@@ -33,7 +33,10 @@ class ChannelLists(context: Context) {
 	/** Zuletzt aus der Kanalansicht abgespielter Sender (für den Fokus beim Zurückkommen). */
 	var lastChannelId: String?
 		get() = prefs.getString(KEY_LAST_CHANNEL, null)
-		set(value) { prefs.edit().putString(KEY_LAST_CHANNEL, value).apply() }
+		set(value) { prefs.edit().putString(KEY_LAST_CHANNEL, value).putLong(KEY_LAST_CHANNEL_AT, System.currentTimeMillis()).apply() }
+
+	/** Zeitpunkt (ms), zu dem [lastChannelId] gesetzt wurde. */
+	val lastChannelAt: Long get() = prefs.getLong(KEY_LAST_CHANNEL_AT, 0L)
 
 	fun select(tag: String) {
 		prefs.edit().putString(KEY_SELECTED, tag).apply()
@@ -69,5 +72,6 @@ class ChannelLists(context: Context) {
 	private companion object {
 		const val KEY_SELECTED = "selected_tag"
 		const val KEY_LAST_CHANNEL = "last_channel"
+		const val KEY_LAST_CHANNEL_AT = "last_channel_at"
 	}
 }
