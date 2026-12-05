@@ -48,8 +48,8 @@ Dazu gibt es die passende **Android-TV-App „Jellyfin TT“** für die Bedienun
 Voraussetzung: Ubuntu 22.04 oder neuer, amd64. Keine weiteren Paketquellen nötig.
 
 ```sh
-# Paket aus den Releases laden, z. B. tunertags26
-sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags26_amd64.deb
+# Paket aus den Releases laden, z. B. tunertags27
+sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags27_amd64.deb
 ```
 
 - Weboberfläche: `http://<server>:8096`
@@ -62,13 +62,13 @@ sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags26_amd64.deb
 **Entfernen:** `sudo apt remove jellyfin-tuner-tags` (Daten bleiben) bzw. `sudo apt purge jellyfin-tuner-tags`.
 **Zurück zum offiziellen Jellyfin:** offizielles Paket installieren – es ersetzt dieses Paket, die Daten bleiben.
 
-Prüfsumme: `sha256sum -c jellyfin-tuner-tags_12.4.0+tunertags26_amd64.deb.sha256`
+Prüfsumme: `sha256sum -c jellyfin-tuner-tags_12.4.0+tunertags27_amd64.deb.sha256`
 
 ## Installation (Docker)
 
 ```sh
 # Image laden (aus den Releases)
-zstd -dc jellyfin-tuner-tags-docker_12.4.0-tunertags26_amd64.tar.zst | docker load
+zstd -dc jellyfin-tuner-tags-docker_12.4.0-tunertags27_amd64.tar.zst | docker load
 
 # compose.yaml aus den Releases bzw. packaging/tuner-tags-docker/ – Medienpfad anpassen
 docker compose up -d
