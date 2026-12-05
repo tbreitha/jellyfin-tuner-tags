@@ -86,6 +86,13 @@ class StartupActivity : FragmentActivity() {
 	}
 
 	override fun onCreate(savedInstanceState: Bundle?) {
+		// Tuner-Tags: auf Handy/Tablet (kein Fernseher) die Weboberfläche im Touch-Modus öffnen
+		if (org.jellyfin.androidtv.tt.TouchActivity.isTouchDevice(this)) {
+			super.onCreate(savedInstanceState)
+			org.jellyfin.androidtv.tt.TouchActivity.startIfTouch(this)
+			return
+		}
+
 		applyTheme()
 
 		super.onCreate(savedInstanceState)
