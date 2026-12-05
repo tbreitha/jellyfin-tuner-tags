@@ -711,7 +711,9 @@
     <string name="tt_channels">Kanäle</string>
     <string name="tt_overview">Übersicht</string>
     <string name="tt_live_panel_hint">▲▼ Sender · OK umschalten · Zurück beenden</string>
-    <string name="tt_live_panel_next">Danach</string>
+    <string name="tt_live_remaining_min">noch %1$d Min.</string>
+    <string name="tt_live_remaining_hour_min">noch %1$d Std. %2$d Min.</string>
+	<string name="tt_live_panel_next">Danach</string>
     <string name="tt_touch_title">Jellyfin TT</string>
     <string name="tt_touch_server_hint">Adresse deines Jellyfin-Tuner-Tags-Servers, z. B. http://192.168.1.10:8096 oder https://jellyfin.example.com</string>
     <string name="tt_touch_connect">Verbinden</string>

@@ -445,8 +445,20 @@ private fun Banner(data: PanelData, id: UUID, tick: Long) {
 				if (p?.name != null) {
 					val zeit = listOfNotNull(p.startDate?.format(uhr), p.endDate?.format(uhr)).joinToString("–")
 					Text("$zeit  ${p.name}", fontSize = 17.sp, color = Color(0xFFE5E7EB), maxLines = 1, overflow = TextOverflow.Ellipsis)
-					Box(Modifier.padding(top = 5.dp).width(560.dp).height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
-						Box(Modifier.fillMaxWidth(anteil(p.startDate, p.endDate)).height(4.dp).background(Akzent, RoundedCornerShape(2.dp)))
+					// Fortschritt der laufenden Sendung, rechts daneben die Restlaufzeit
+					Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+						Box(Modifier.width(560.dp).height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
+							Box(Modifier.fillMaxWidth(anteil(p.startDate, p.endDate)).height(4.dp).background(Akzent, RoundedCornerShape(2.dp)))
+						}
+						p.endDate?.let { ende ->
+							val min = ((java.time.Duration.between(jetzt, ende).seconds + 59) / 60).coerceAtLeast(0)
+							Spacer(Modifier.width(12.dp))
+							Text(
+								if (min < 60) stringResource(R.string.tt_live_remaining_min, min.toInt())
+								else stringResource(R.string.tt_live_remaining_hour_min, (min / 60).toInt(), (min % 60).toInt()),
+								fontSize = 14.sp, color = Color(0xFFD1D5DB),
+							)
+						}
 					}
 				}
 				if (danach?.name != null) {
