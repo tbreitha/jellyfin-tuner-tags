@@ -47,10 +47,13 @@ class TtLiveTv(context: Context, private val api: ApiClient, private val userId:
         get() = prefs.getInt(KEY_BITRATE, DEFAULT_BITRATE)
         set(value) = prefs.edit().putInt(KEY_BITRATE, value).apply()
 
-    /** Ton-Versatz in ms (-1000..+1000, + = Ton später). */
+    // Ton-Versatz liegt in den App-Einstellungen (auch am Handy unter Einstellungen → Android Auto einstellbar)
+    private val appPrefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+
+    /** Ton-Versatz in ms (-1000..+1000, + = Ton später), gilt für alle Sender. */
     var audioOffsetMs: Int
-        get() = prefs.getInt(KEY_AUDIO_OFFSET, 0)
-        set(value) = prefs.edit().putInt(KEY_AUDIO_OFFSET, value.coerceIn(-MAX_AUDIO_OFFSET, MAX_AUDIO_OFFSET)).apply()
+        get() = appPrefs.getInt(PREF_AUDIO_OFFSET, prefs.getInt(KEY_AUDIO_OFFSET, 0))
+        set(value) = appPrefs.edit().putInt(PREF_AUDIO_OFFSET, value.coerceIn(-MAX_AUDIO_OFFSET, MAX_AUDIO_OFFSET)).apply()
 
     var lastChannelId: UUID?
         get() = prefs.getString(KEY_LAST, null)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -138,6 +141,7 @@ class TtLiveTv(context: Context, private val api: ApiClient, private val userId:
         private const val KEY_LAST = "last_channel"
         private const val KEY_AUDIO_OFFSET = "audio_offset_ms"
         const val MAX_AUDIO_OFFSET = 1000
+        const val PREF_AUDIO_OFFSET = "pref_tt_audio_offset_ms"
 
         private val uhr: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 

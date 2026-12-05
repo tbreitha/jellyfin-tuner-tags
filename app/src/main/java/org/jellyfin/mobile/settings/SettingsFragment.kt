@@ -19,6 +19,7 @@ import de.Maxr1998.modernpreferences.helpers.defaultOnSelectionChange
 import de.Maxr1998.modernpreferences.helpers.onClick
 import de.Maxr1998.modernpreferences.helpers.pref
 import de.Maxr1998.modernpreferences.helpers.screen
+import de.Maxr1998.modernpreferences.helpers.seekBar
 import de.Maxr1998.modernpreferences.helpers.singleChoice
 import de.Maxr1998.modernpreferences.preferences.CheckBoxPreference
 import de.Maxr1998.modernpreferences.preferences.choice.SelectionItem
@@ -27,6 +28,7 @@ import org.jellyfin.mobile.app.AppPreferences
 import org.jellyfin.mobile.app.StorageManager
 import org.jellyfin.mobile.databinding.FragmentSettingsBinding
 import org.jellyfin.mobile.downloads.DownloadMethod
+import org.jellyfin.mobile.tt.auto.TtLiveTv
 import org.jellyfin.mobile.utils.BackPressInterceptor
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.applyWindowInsetsAsMargins
@@ -252,6 +254,25 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        // Tuner-Tags: Android Auto (Jellyfin AA Live TV)
+        categoryHeader(PREF_CATEGORY_ANDROID_AUTO) {
+            title = "Android Auto"
+        }
+        seekBar(TtLiveTv.PREF_AUDIO_OFFSET) {
+            title = "Ton-Versatz im Auto"
+            summary = "Kommt der Ton im Auto zu spät, einen negativen Wert wählen (Ton früher). Gilt für alle Sender."
+            min = -TtLiveTv.MAX_AUDIO_OFFSET
+            max = TtLiveTv.MAX_AUDIO_OFFSET
+            step = 20
+            default = 0
+            formatter = { ms ->
+                when {
+                    ms == 0 -> "0 ms"
+                    ms < 0 -> "$ms ms (früher)"
+                    else -> "+$ms ms (später)"
+                }
+            }
+        }
         categoryHeader(PREF_CATEGORY_DOWNLOADS) {
             titleRes = R.string.pref_category_downloads
         }
@@ -295,5 +316,6 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_CATEGORY_MUSIC_PLAYER = "pref_category_music"
         const val PREF_CATEGORY_VIDEO_PLAYER = "pref_category_video"
         const val PREF_CATEGORY_DOWNLOADS = "pref_category_downloads"
+        const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
     }
 }
