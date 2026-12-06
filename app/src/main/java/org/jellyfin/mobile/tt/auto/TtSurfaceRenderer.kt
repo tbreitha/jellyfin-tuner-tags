@@ -79,6 +79,16 @@ class TtSurfaceRenderer(
         }
     }
 
+    /** Bildformat: 0 = einpassen, 1 = füllen (Zoom, schneidet Ränder ab), 2 = strecken. */
+    var scaleMode = 0
+        set(value) {
+            field = value
+            views?.aspect?.resizeMode = resizeMode(value)
+        }
+
+    /** Fläche bekannt/geändert (für die Fehlersuche: Größe von Fläche und freiem Bereich). */
+    var onSurfaceInfo: (String) -> Unit = {}
+
     /** Tippen aufs Bild. */
     var onTap: () -> Unit = {}
 
@@ -122,6 +132,30 @@ class TtSurfaceRenderer(
         surfaceWidth = surfaceContainer.width
         surfaceHeight = surfaceContainer.height
         bindViews(v)
+        onSurfaceInfo("Fläche ${surfaceContainer.width}×${surfaceContainer.height} @ ${surfaceContainer.dpi} dpi")
+    }
+
+    /** Kurzbeschreibung für den Hinweis beim Umschalten des Bildformats. */
+    fun sizeText(): String {
+        val v = views
+        val w = if (surfaceWidth > 0) surfaceWidth else v?.root?.width ?: 0
+        val h = if (surfaceHeight > 0) surfaceHeight else v?.root?.height ?: 0
+        val vs = player.videoSize
+        return "Bild ${vs.width}×${vs.height} · Anzeige ${w}×${h}"
+    }
+
+    /** Hinweis für [ms] Millisekunden, danach wieder der vorige Hinweis. */
+    fun flash(text: String, ms: Long = 3_000) {
+        handler.removeCallbacks(endFlash)
+        flashText = text
+        applyState()
+        handler.postDelayed(endFlash, ms)
+    }
+
+    private var flashText: String? = null
+    private val endFlash = Runnable {
+        flashText = null
+        applyState()
     }
 
     /**
@@ -135,6 +169,9 @@ class TtSurfaceRenderer(
         surfaceHeight = 0
         stableArea = null
         bindViews(v)
+        v.root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob ->
+            if (r - l != or_ - ol || b - t != ob - ot) onSurfaceInfo("freier Bereich (geteilt) ${r - l}×${b - t}")
+        }
         return v.root
     }
 
@@ -188,6 +225,11 @@ class TtSurfaceRenderer(
     override fun onStableAreaChanged(stableArea: Rect) {
         this.stableArea = Rect(stableArea)
         applyArea()
+        onSurfaceInfo("freier Bereich $stableArea")
+    }
+
+    override fun onVisibleAreaChanged(visibleArea: Rect) {
+        onSurfaceInfo("sichtbarer Bereich $visibleArea")
     }
 
     private fun applyArea() {
@@ -289,8 +331,9 @@ class TtSurfaceRenderer(
         v.youtube.visibility = if (youtube != null) View.VISIBLE else View.GONE
         // während der Fahrt: YouTube abdecken (Ton läuft weiter)
         v.cover.visibility = if (videoHidden && youtube != null) View.VISIBLE else View.GONE
-        v.message.text = message
-        v.message.visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
+        val shown = flashText ?: message
+        v.message.text = shown
+        v.message.visibility = if (shown.isNullOrBlank()) View.GONE else View.VISIBLE
         v.loading.visibility = if (loadingName != null) View.VISIBLE else View.GONE
         v.loadingName.text = loadingName
         v.loadingLogo.setImageBitmap(logoBitmap)
@@ -378,7 +421,7 @@ class TtSurfaceRenderer(
         val root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
         val texture = TextureView(context)
         val aspect = AspectRatioFrameLayout(context).apply {
-            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+            resizeMode = resizeMode(scaleMode)
             addView(texture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         root.addView(aspect, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
@@ -472,6 +515,12 @@ class TtSurfaceRenderer(
         }
         root.addView(loading, 3, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, side, divider, youtube, cover, loading, loadingLogo, loadingName)
+    }
+
+    private fun resizeMode(mode: Int) = when (mode) {
+        1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
     }
 
     private companion object {

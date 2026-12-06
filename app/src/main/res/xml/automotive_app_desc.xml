@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<automotiveApp>
+<!-- Tuner-Tags: „projection“ (+ „service“) wie bei Fermata – ohne das zeigt Android Auto den Eintrag
+     „Live TV + Karte“ (alte Projektions-Schnittstelle, TtProjectionService) im Starter nicht an -->
+<automotiveApp xmlns:tools="http://schemas.android.com/tools">
     <uses name="media" />
     <uses name="template" />
+    <uses
+        name="service"
+        tools:ignore="InvalidUsesTagAttribute" />
+    <uses
+        name="projection"
+        tools:ignore="InvalidUsesTagAttribute" />
 </automotiveApp>

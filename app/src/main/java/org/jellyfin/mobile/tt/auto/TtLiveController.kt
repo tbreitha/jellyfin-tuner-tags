@@ -60,7 +60,19 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     var youtubeActive = false
         private set
 
+    private val prefs = context.getSharedPreferences("tt_auto", Context.MODE_PRIVATE)
+    private var surfaceInfoSent = false
+
     init {
+        renderer.scaleMode = prefs.getInt(KEY_SCALE, 0)
+        // Größe der Auto-Anzeige einmal an den Server melden (Protokolle) – für die Fehlersuche ohne Auto
+        renderer.onSurfaceInfo = { text ->
+            Timber.i("Android Auto %s: %s", where, text)
+            if (!surfaceInfoSent && text.startsWith("freier")) {
+                surfaceInfoSent = true
+                scope.launch { TtCrashReport.info(api, where, "$text\n${renderer.sizeText()}") }
+            }
+        }
         TtCrashReport.install(api)
         renderer.onTap = { toggleInfo() }
         renderer.onSwipe = { zap(it) }
@@ -228,6 +240,14 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
         renderer.toggleInfo(c, c?.let { t.next[it.id] }, c?.let { t.logoUrl(it) }, t.selectedList)
     }
 
+    /** Bildformat umschalten: einpassen → füllen (Zoom) → strecken. */
+    fun cycleScale() {
+        val mode = (renderer.scaleMode + 1) % SCALE_NAMES.size
+        renderer.scaleMode = mode
+        prefs.edit().putInt(KEY_SCALE, mode).apply()
+        renderer.flash("${SCALE_NAMES[mode]}\n${renderer.sizeText()}")
+    }
+
     /** Logos der Sender laden (für die Liste), danach [onLoaded]. */
     fun loadLogos(channels: List<BaseItemDto>, onLoaded: () -> Unit) {
         val t = tv ?: return
@@ -282,6 +302,8 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     }
 
     companion object {
+        private const val KEY_SCALE = "scale"
+        private val SCALE_NAMES = listOf("Bild einpassen", "Bild füllen (Ränder abgeschnitten)", "Bild strecken")
         const val DRIVING = "Während der Fahrt nur Ton – das Bild kommt im Stand zurück."
 
         // Variante, die gerade spielt

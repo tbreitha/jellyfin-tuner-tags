@@ -26,6 +26,15 @@ object TtCrashReport {
         runCatching { withContext(Dispatchers.IO) { ClientLogApi(api).logFile(text(where, e)) } }
     }
 
+    /** Hinweis (kein Fehler) an den Server schicken. */
+    suspend fun info(api: ApiClient, where: String, text: String) {
+        runCatching {
+            withContext(Dispatchers.IO) {
+                ClientLogApi(api).logFile("Jellyfin AA – Android Auto (Info)\nZeit: ${LocalDateTime.now()}\nOrt: $where\n\n$text")
+            }
+        }
+    }
+
     /** Handler für Coroutinen: Fehler melden statt Absturz. */
     fun handler(api: ApiClient, where: String, onError: (Throwable) -> Unit = {}) = CoroutineExceptionHandler { _, e ->
         onError(e)

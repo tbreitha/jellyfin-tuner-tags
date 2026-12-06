@@ -108,6 +108,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
                     .addAction(action(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play) { live.togglePause() })
                     .addAction(action(R.drawable.ic_tt_info) { live.toggleInfo() })
                     .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
+                    .addAction(action(R.drawable.ic_tt_aspect) { live.cycleScale() })
                     .build(),
             )
         }

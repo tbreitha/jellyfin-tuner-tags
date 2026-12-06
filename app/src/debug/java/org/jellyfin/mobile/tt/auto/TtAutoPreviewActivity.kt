@@ -92,6 +92,7 @@ class TtAutoPreviewActivity : ComponentActivity() {
             KeyEvent.KEYCODE_K -> { renderer.onScroll(0f, -600f); return true }
             KeyEvent.KEYCODE_F -> { youtube.search("tagesschau"); return true }
             KeyEvent.KEYCODE_L -> { youtube.load(TtYouTube.LOGIN); return true }
+            KeyEvent.KEYCODE_Z -> { renderer.scaleMode = (renderer.scaleMode + 1) % 3; renderer.flash("Modus ${renderer.scaleMode}\n${renderer.sizeText()}"); return true }
             KeyEvent.KEYCODE_D -> { driving = !driving; renderer.setVideoHidden(driving); renderer.setMessage(if (driving) "Fahrt" else null); return true }
         }
         val t = tv ?: return super.onKeyDown(keyCode, event)

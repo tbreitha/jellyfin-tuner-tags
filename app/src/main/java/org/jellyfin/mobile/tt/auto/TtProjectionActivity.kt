@@ -306,6 +306,7 @@ class TtProjectionActivity : CarActivity() {
             add(button(R.drawable.ic_tt_history, "Letzter Sender") { live.previous() })
             add(pauseButton)
             add(button(R.drawable.ic_tt_youtube, "YouTube") { live.openYouTube() })
+            add(button(R.drawable.ic_tt_aspect, "Bildformat") { live.cycleScale() })
             visibility = View.GONE
         }
         root.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
