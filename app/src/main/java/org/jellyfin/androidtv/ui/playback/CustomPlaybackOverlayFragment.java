@@ -526,7 +526,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                 // Tuner-Tags: Kanal +/- und 0 (letzter Sender)
                 if (ttHandleZapKey(keyCode)) return true;
 
-                // Tuner-Tags: Senderleiste (erstes Zurück öffnet, zweites beendet)
+                // Tuner-Tags: Zurück beendet die Wiedergabe (Senderleiste öffnet ◀)
                 if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_BUTTON_B || keyCode == KeyEvent.KEYCODE_ESCAPE) {
                     if (ttHandleBack()) return true;
                 } else if (ttPanel != null && ttPanel.isVisible()) {
@@ -668,7 +668,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         if (leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible()) leanbackOverlayFragment.hideOverlay();
     };
 
-    /** Zurück-Taste für die Senderleiste: true = erledigt. */
+    /** Zurück-Taste beim Live-TV: beendet die Wiedergabe (true = erledigt). */
     // ein Zurück-Druck kommt teils zweimal an (Taste runter + Rückruf beim Loslassen) -> nur einmal auswerten
     private long ttBackGuard = 0;
 
@@ -677,32 +677,19 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         if (android.os.SystemClock.uptimeMillis() < ttBackGuard) return true;
         if (ttPanel.getBackJustHandled()) return true;
         mHandler.removeCallbacks(ttInfoHide);
-        if (ttPanel.isBannerVisible() && !ttPanel.isVisible()) {
-            // Infokasten (OK-Taste) offen -> ausblenden, Senderleiste erst beim nächsten Zurück
-            ttPanel.hideBanner();
-            if (leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible()) leanbackOverlayFragment.hideOverlay();
-            ttBackGuard = android.os.SystemClock.uptimeMillis() + 700;
-            return true;
-        }
         if (ttPanel.isVisible()) {
             ttPanel.hide();
+            ttBackGuard = android.os.SystemClock.uptimeMillis() + 700;
             closePlayer();
             return true;
         }
         PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
         if (controller == null || !controller.isLiveTv()) return false;
         if (mPopupPanelVisible || mGuideVisible) return false;
-        if (leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible()) {
-            // Player-Leiste (▶) offen -> nur ausblenden, Senderleiste erst beim nächsten Zurück
-            leanbackOverlayFragment.hideOverlay();
-            ttBackGuard = android.os.SystemClock.uptimeMillis() + 700;
-            return true;
-        }
-        if (mIsVisible) return false;
-        if (binding != null && binding.skipOverlay.getVisible()) return false;
-
-        ttOpenPanel(controller);
+        // Live TV: Zurück beendet die Wiedergabe sofort (zurück zu den Senderkacheln) – Senderliste öffnet ◀
+        ttPanel.hideBanner();
         ttBackGuard = android.os.SystemClock.uptimeMillis() + 700;
+        closePlayer();
         return true;
     }
 

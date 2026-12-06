@@ -711,7 +711,10 @@
     <string name="tt_channels">Channels</string>
     <string name="tt_overview">Overview</string>
     <string name="tt_live_panel_hint">▲▼ channel · OK switch · ▶ guide · ◀ close · Back exit</string>
-    <string name="tt_live_epg_hint">▲▼ programme · OK on the running one switches · ◀ back</string>
+    <string name="tt_live_epg_hint">▲▼ programme · OK details · ◀ back</string>
+    <string name="tt_live_detail_hint">▲▼ scroll · ◀/Back close</string>
+    <string name="tt_live_detail_hint_running">▲▼ scroll · OK switch · ◀/Back close</string>
+    <string name="tt_live_detail_no_text">No description available.</string>
     <string name="tt_live_epg_empty">No guide data</string>
     <string name="tt_live_remaining_min">%1$d min left</string>
     <string name="tt_live_remaining_hour_min">%1$d h %2$d min left</string>

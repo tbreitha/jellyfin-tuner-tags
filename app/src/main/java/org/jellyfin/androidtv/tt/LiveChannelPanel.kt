@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -97,9 +99,9 @@ private val BANNER_BOTTOM = 20.dp
 /**
  * Halbtransparente Senderleiste links über dem laufenden Live-TV-Bild (Tuner-Tags-Variante).
  *
- * Zurück beim Fernsehen öffnet sie, ▲▼ wählt, OK schaltet um und blendet aus, ◀ blendet ohne Umschalten aus,
+ * ◀ beim Fernsehen öffnet sie, ▲▼ wählt, OK schaltet um und blendet aus, ◀ blendet ohne Umschalten aus,
  * ▶ zeigt rechts daneben den EPG des markierten Senders (laufende und nächste Sendungen; ◀/Zurück wieder zur Liste),
- * ein zweites Zurück beendet die Wiedergabe (zur Kanalansicht).
+ * OK im EPG zeigt die Sendungsdetails (ganzer Text, Bild); Zurück beendet die Wiedergabe (zur Kanalansicht).
  */
 class LiveChannelPanel(
 	context: Context,
@@ -320,8 +322,12 @@ private fun Panel(
 	var epgChannel by remember { mutableStateOf<BaseItemDto?>(null) }
 	var epgPrograms by remember { mutableStateOf<List<BaseItemDto>?>(null) }
 	val epgFocus = remember { FocusRequester() }
+	// Sendungsdetails (OK im EPG): ganzer Text und Bild über der EPG-Spalte
+	var detail by remember { mutableStateOf<BaseItemDto?>(null) }
+	val detailScroll = rememberScrollState()
 
 	fun closeEpg() {
+		detail = null
 		epgChannel = null
 		epgPrograms = null
 		val i = focusedIndex
@@ -387,7 +393,23 @@ private fun Panel(
 			.onPreviewKeyEvent { e ->
 				lastKey = System.currentTimeMillis()
 				val code = e.nativeKeyEvent.keyCode
+				val down = e.type == KeyEventType.KeyDown
+				val d = detail
 				when {
+					// Sendungsdetails offen: ▲▼ blättern, OK schaltet (laufende Sendung) um, ◀/Zurück schließt
+					d != null -> {
+						when (code) {
+							KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DPAD_LEFT ->
+								if (down) { onBackHandled(); detail = null }
+							KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_DOWN ->
+								if (down) pageScope.launch { detailScroll.animateScrollTo((detailScroll.value - 300).coerceAtLeast(0)) }
+							KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_UP ->
+								if (down) pageScope.launch { detailScroll.animateScrollTo(detailScroll.value + 300) }
+							KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+								if (!down && d.startDate?.isAfter(LocalDateTime.now()) == false) epgChannel?.let { onPick(it.id) }
+						}
+						true
+					}
 					code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_ESCAPE -> {
 						// im EPG: zurück zur Liste; sonst zweites Zurück = Wiedergabe beenden
 						// (Taste beim Drücken auswerten, Loslassen schlucken)
@@ -477,9 +499,13 @@ private fun Panel(
 				channel = ec,
 				programs = epgPrograms,
 				focus = epgFocus,
-				onPlay = { onPick(ec.id) },
+				onOpen = { p -> detail = p; pageScope.launch { detailScroll.scrollTo(0) } },
 				modifier = Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight(),
 			)
+			// Details liegen über der EPG-Spalte (die Spalte bleibt, damit der Fokus dort bleibt)
+			detail?.let { p ->
+				Detail(api, ec, p, detailScroll, Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight())
+			}
 		}
 	}
 	}
@@ -496,8 +522,8 @@ private suspend fun loadEpg(api: ApiClient, channel: UUID): List<BaseItemDto> = 
 				maxStartDate = now.plusHours(24),
 				sortBy = listOf(ItemSortBy.START_DATE),
 				limit = 30,
-				fields = listOf(ItemFields.OVERVIEW),
-				enableImages = false,
+				fields = listOf(ItemFields.OVERVIEW, ItemFields.GENRES),
+				enableImages = true,
 				enableTotalRecordCount = false,
 			)
 		).content.items
@@ -511,7 +537,7 @@ private fun Epg(
 	channel: BaseItemDto,
 	programs: List<BaseItemDto>?,
 	focus: FocusRequester,
-	onPlay: () -> Unit,
+	onOpen: (BaseItemDto) -> Unit,
 	modifier: Modifier,
 ) {
 	Column(modifier.padding(top = 28.dp, bottom = 20.dp, end = 28.dp)) {
@@ -549,8 +575,8 @@ private fun Epg(
 							.onPreviewKeyEvent { e ->
 								val code = e.nativeKeyEvent.keyCode
 								if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
-									// laufende Sendung: umschalten; spätere: nichts
-									if (e.type == KeyEventType.KeyUp && running) onPlay()
+									// OK: Sendungsdetails mit ganzem Text und Bild
+									if (e.type == KeyEventType.KeyUp) onOpen(p)
 									true
 								} else false
 							}
@@ -575,6 +601,64 @@ private fun Epg(
 					}
 				}
 			}
+		}
+	}
+}
+
+/** Sendungsdetails: Bild (falls vorhanden), Zeit, Titel, Episode, Genres und der ganze Beschreibungstext (▲▼ blättert). */
+@Composable
+private fun Detail(api: ApiClient, channel: BaseItemDto, p: BaseItemDto, scroll: androidx.compose.foundation.ScrollState, modifier: Modifier) {
+	val running = p.startDate?.isAfter(LocalDateTime.now()) == false
+	Column(
+		modifier
+			.background(Color(0xFF0B1220))
+			.padding(top = 28.dp, bottom = 20.dp, end = 28.dp, start = 4.dp)
+	) {
+		Text(listOfNotNull(channel.channelNumber, channel.name).joinToString("  "), fontSize = 16.sp, color = Color(0xFFBFC5CE), maxLines = 1)
+		Text(
+			stringResource(if (running) R.string.tt_live_detail_hint_running else R.string.tt_live_detail_hint),
+			fontSize = 13.sp, color = Color(0xFFBFC5CE),
+		)
+		Spacer(Modifier.height(10.dp))
+		Column(Modifier.weight(1f).verticalScroll(scroll)) {
+			// Bild: Vorschaubild/Hintergrund im Querformat bevorzugt, sonst das Hauptbild
+			val thumb = p.imageTags?.get(ImageType.THUMB)
+			val backdrop = p.backdropImageTags?.firstOrNull()
+			val primary = p.imageTags?.get(ImageType.PRIMARY)
+			val (type, tag, ratio) = when {
+				thumb != null -> Triple(ImageType.THUMB, thumb, 16f / 9f)
+				backdrop != null -> Triple(ImageType.BACKDROP, backdrop, 16f / 9f)
+				primary != null -> Triple(ImageType.PRIMARY, primary, (p.primaryImageAspectRatio ?: (16.0 / 9.0)).toFloat())
+				else -> Triple(null, null, 1f)
+			}
+			if (type != null && tag != null) {
+				Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
+					AsyncImage(
+						url = api.imageApi.getItemImageUrl(itemId = p.id, imageType = type, tag = tag, maxHeight = 520),
+						aspectRatio = ratio,
+						modifier = Modifier.fillMaxHeight(),
+					)
+				}
+				Spacer(Modifier.height(12.dp))
+			}
+			val zeit = listOfNotNull(p.startDate?.format(uhr), p.endDate?.format(uhr)).joinToString("–")
+			Text(zeit, fontSize = 16.sp, color = Akzent, fontWeight = FontWeight.Bold)
+			Text(p.name.orEmpty(), fontSize = 24.sp, color = Color.White, fontWeight = FontWeight.Bold)
+			if (running) {
+				Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
+					Box(Modifier.fillMaxWidth(anteil(p.startDate, p.endDate)).height(4.dp).background(Akzent, RoundedCornerShape(2.dp)))
+				}
+			}
+			p.episodeTitle?.takeIf { it.isNotBlank() && it != p.name }?.let {
+				Text(it, fontSize = 17.sp, color = Color(0xFFE5E7EB), modifier = Modifier.padding(top = 6.dp))
+			}
+			val genres = p.genres.orEmpty().joinToString(" · ")
+			if (genres.isNotBlank()) Text(genres, fontSize = 14.sp, color = Color(0xFF9CA3AF), modifier = Modifier.padding(top = 4.dp))
+			Spacer(Modifier.height(10.dp))
+			Text(
+				p.overview?.ifBlank { null } ?: stringResource(R.string.tt_live_detail_no_text),
+				fontSize = 17.sp, color = Color(0xFFE5E7EB), lineHeight = 25.sp,
+			)
 		}
 	}
 }
