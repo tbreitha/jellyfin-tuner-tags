@@ -32,3 +32,12 @@
 -assumevalues class android.os.Build$VERSION {
   int SDK_INT return 21..2147483647;
 }
+
+# Tuner-Tags: Android-Auto-Projektion (altes SDK) wird per Reflexion/Binder angesprochen
+-keep class com.google.android.apps.auto.sdk.** { *; }
+-keep class com.google.android.gms.car.** { *; }
+-keep class android.support.car.** { *; }
+-keep class org.jellyfin.mobile.tt.auto.TtProjection* { *; }
+-dontwarn com.google.android.apps.auto.sdk.**
+-dontwarn com.google.android.gms.**
+-dontwarn android.support.car.**

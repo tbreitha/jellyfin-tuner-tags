@@ -54,6 +54,22 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         }
     }
 
+    // Tuner-Tags: Standort für Android Auto (geteilter Bildschirm: Bild nur im Stand, Fahrt per GPS)
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (::autoLocationPreference.isInitialized) {
+            autoLocationPreference.summary = autoLocationSummary()
+            autoLocationPreference.requestRebindAndHighlight()
+        }
+    }
+    private lateinit var autoLocationPreference: Preference
+
+    private fun autoLocationSummary(): String =
+        if (requireContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            "Erlaubt – im geteilten Bildschirm wird das Bild während der Fahrt ausgeblendet."
+        } else {
+            "Nötig für „Jellyfin AA Live TV (geteilt)“: daran erkennt die App, ob das Auto fährt (dann nur Ton). Tippen zum Erlauben."
+        }
+
     private val settingsAdapter: PreferencesAdapter by lazy { PreferencesAdapter(buildSettingsScreen()) }
     private lateinit var startLandscapeVideoInLandscapePreference: CheckBoxPreference
     private lateinit var swipeGesturesPreference: CheckBoxPreference
@@ -273,6 +289,16 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        autoLocationPreference = pref(PREF_TT_AUTO_LOCATION) {
+            title = "Standort für den geteilten Bildschirm"
+            summary = autoLocationSummary()
+            onClick {
+                locationPermission.launch(
+                    arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
+                )
+                false
+            }
+        }
         categoryHeader(PREF_CATEGORY_DOWNLOADS) {
             titleRes = R.string.pref_category_downloads
         }
@@ -317,5 +343,6 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_CATEGORY_VIDEO_PLAYER = "pref_category_video"
         const val PREF_CATEGORY_DOWNLOADS = "pref_category_downloads"
         const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
+        const val PREF_TT_AUTO_LOCATION = "pref_tt_auto_location"
     }
 }

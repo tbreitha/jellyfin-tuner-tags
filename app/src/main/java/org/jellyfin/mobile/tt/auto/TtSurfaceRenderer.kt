@@ -117,14 +117,49 @@ class TtSurfaceRenderer(
         p.setContentView(v.root)
         p.show()
         presentation = p
-        views = v
         surfaceWidth = surfaceContainer.width
         surfaceHeight = surfaceContainer.height
+        bindViews(v)
+    }
+
+    /**
+     * Ansicht direkt in eine Activity einhängen (geteilter Bildschirm, [TtProjectionActivity]) statt auf die
+     * Zeichenfläche der Navigations-App. Rückgabe: Wurzel-View zum Einhängen.
+     */
+    fun attachView(context: Context): View {
+        releaseDisplay()
+        val v = buildViews(context)
+        surfaceWidth = 0
+        surfaceHeight = 0
+        stableArea = null
+        bindViews(v)
+        return v.root
+    }
+
+    private fun bindViews(v: Views) {
+        views = v
         applyArea()
+        // schmale Fläche (geteilter Bildschirm): kompakte Infoleiste
+        v.root.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> applyCompact(v, r - l) }
         player.setVideoTextureView(v.texture)
         player.addListener(videoListener)
         player.videoSize.let { videoListener.onVideoSizeChanged(it) }
         applyState()
+    }
+
+    private fun applyCompact(v: Views, rootWidth: Int) {
+        val compact = rootWidth in 1 until (COMPACT_DP * v.root.resources.displayMetrics.density).toInt()
+        val sideVisibility = if (compact) View.GONE else View.VISIBLE
+        if (v.side.visibility == sideVisibility) return
+        v.root.post {
+            v.side.visibility = sideVisibility
+            v.divider.visibility = sideVisibility
+            val d = v.root.resources.displayMetrics.density
+            v.logo.layoutParams = (v.logo.layoutParams as LinearLayout.LayoutParams).apply {
+                width = ((if (compact) 64 else 96) * d).toInt()
+                height = ((if (compact) 40 else 58) * d).toInt()
+            }
+        }
     }
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) = releaseDisplay()
@@ -162,7 +197,10 @@ class TtSurfaceRenderer(
     }
 
     private fun releaseDisplay() {
-        views?.let { player.clearVideoTextureView(it.texture) }
+        views?.let {
+            player.clearVideoTextureView(it.texture)
+            (it.root.parent as? ViewGroup)?.removeView(it.root)
+        }
         player.removeListener(videoListener)
         presentation?.dismiss()
         presentation = null
@@ -292,6 +330,8 @@ class TtSurfaceRenderer(
         val message: TextView,
         val list: TextView,
         val clock: TextView,
+        val side: LinearLayout,
+        val divider: View,
         val loading: LinearLayout,
         val loadingLogo: ImageView,
         val loadingName: TextView,
@@ -349,6 +389,7 @@ class TtSurfaceRenderer(
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(clock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         }
+        val divider = View(context).apply { setBackgroundColor(Color.argb(0x33, 0xFF, 0xFF, 0xFF)) }
         val info = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -361,8 +402,7 @@ class TtSurfaceRenderer(
             addView(logo, LinearLayout.LayoutParams(dp(96), dp(58)).apply { marginEnd = dp(14) })
             addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             // rechts wie am Fernseher: Trennstrich, gewählte Senderliste und Uhrzeit
-            addView(View(context).apply { setBackgroundColor(Color.argb(0x33, 0xFF, 0xFF, 0xFF)) },
-                LinearLayout.LayoutParams(dp(1), dp(56)).apply { marginStart = dp(16); marginEnd = dp(14) })
+            addView(divider, LinearLayout.LayoutParams(dp(1), dp(56)).apply { marginStart = dp(16); marginEnd = dp(14) })
             addView(side, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             visibility = View.GONE
         }
@@ -398,13 +438,14 @@ class TtSurfaceRenderer(
             visibility = View.GONE
         }
         root.addView(loading, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, loading, loadingLogo, loadingName)
+        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, side, divider, loading, loadingLogo, loadingName)
     }
 
     private companion object {
         const val INFO_MS = 6_000L
         const val PROGRESS_MAX = 1000
         const val MIN_FLING = 300f
+        const val COMPACT_DP = 560
         val ACCENT = Color.rgb(0xF9, 0x73, 0x16)
     }
 }

@@ -136,6 +136,8 @@ dependencies {
     // Tuner-Tags: Android Auto (Live TV auf dem Autodisplay)
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.projected)
+    // Tuner-Tags: altes Android-Auto-SDK (Projektions-Apps, geteilter Bildschirm neben Maps), wie Fermata Auto
+    implementation(files("libs/aauto.aar"))
 
     // Core
     implementation(libs.bundles.koin)

@@ -99,7 +99,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     }
 
     private val session: MediaSession? = runCatching {
-        MediaSession.Builder(context, sessionPlayer).setId("jellyfin-aa-live-tv").build()
+        MediaSession.Builder(context, sessionPlayer).setId("jellyfin-aa-live-tv-${System.identityHashCode(this)}").build()
     }.onFailure { Timber.w(it, "Mediensitzung") }.getOrNull()
 
     private var source: RemoteJellyfinMediaSource? = null
