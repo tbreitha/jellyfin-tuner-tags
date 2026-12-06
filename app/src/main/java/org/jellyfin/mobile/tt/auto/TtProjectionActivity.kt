@@ -50,7 +50,10 @@ class TtProjectionActivity : CarActivity() {
     private lateinit var searchBar: LinearLayout
     private lateinit var searchText: TtCarEditText
     private val handler = Handler(Looper.getMainLooper())
-    private val hideControls = Runnable { controls.visibility = View.GONE }
+    private val hideControls = Runnable {
+        controls.visibility = View.GONE
+        if (::ytBar.isInitialized) ytBar.visibility = View.GONE
+    }
 
     // Inhalt der Liste: Sender oder Senderlisten (Tuner-Tags)
     private var channels: List<BaseItemDto> = emptyList()
@@ -116,6 +119,13 @@ class TtProjectionActivity : CarActivity() {
         handler.postDelayed(hideControls, CONTROLS_MS)
     }
 
+    /** YouTube: Leiste einblenden, nach kurzer Zeit wieder aus (Seite dann ganz frei). */
+    private fun showYtBar() {
+        ytBar.visibility = View.VISIBLE
+        handler.removeCallbacks(hideControls)
+        handler.postDelayed(hideControls, CONTROLS_MS)
+    }
+
     private fun updatePause() {
         if (::pauseButton.isInitialized) pauseButton.setImageResource(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play)
     }
@@ -135,7 +145,7 @@ class TtProjectionActivity : CarActivity() {
         setOnClickListener {
             live.safe(where) {
                 onClick()
-                if (!live.youtubeActive) showControls()
+                if (live.youtubeActive) showYtBar() else showControls()
             }
         }
     }
@@ -145,11 +155,12 @@ class TtProjectionActivity : CarActivity() {
     private fun updateMode() {
         if (!::ytBar.isInitialized) return
         val yt = live.youtubeActive
-        ytBar.visibility = if (yt) View.VISIBLE else View.GONE
         if (yt) {
             hideControls.run()
+            showYtBar()
             panel.visibility = View.GONE
         } else {
+            ytBar.visibility = View.GONE
             closeSearch()
         }
     }
@@ -272,7 +283,13 @@ class TtProjectionActivity : CarActivity() {
     }
 
     private fun buildViews(context: Context): View {
-        root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
+        // bei YouTube: jede Berührung der Seite blendet die Leiste ein (die Berührung geht trotzdem an die Seite)
+        root = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && live.youtubeActive) showYtBar()
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply { setBackgroundColor(Color.BLACK) }
         root.addView(live.renderer.attachView(context), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         // Tippen irgendwo ins Bild: Bedienleiste + Infoleiste
         root.getChildAt(0).setOnClickListener { live.renderer.onTap() }

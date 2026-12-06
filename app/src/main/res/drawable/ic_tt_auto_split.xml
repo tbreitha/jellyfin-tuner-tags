@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tuner-Tags: Symbol für den Android-Auto-Eintrag „Live TV + Karte“ (links Bild, rechts Kartennadel) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#F97316" android:pathData="M54,0a54,54 0,1 1,0 108a54,54 0,1 1,0 -108z" />
+    <!-- Fernsehbild links -->
+    <path android:fillColor="#FFFFFF" android:pathData="M20,36h38a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-38a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#F97316" android:pathData="M34,44l14,9l-14,9z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M30,74h18v4h-18z" />
+    <!-- Kartennadel rechts -->
+    <path android:fillColor="#FFFFFF" android:pathData="M80,32c-7.7,0 -14,6.3 -14,14c0,10.5 14,26 14,26s14,-15.5 14,-26c0,-7.7 -6.3,-14 -14,-14zM80,51a5,5 0,1 1,0 -10a5,5 0,1 1,0 10z" />
+</vector>

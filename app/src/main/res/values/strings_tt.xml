@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Tuner-Tags: Android Auto (bewusst deutsch, nicht übersetzt) -->
-    <string name="tt_auto_name" translatable="false">Jellyfin AA Live TV</string>
-    <string name="tt_auto_name_split" translatable="false">Jellyfin AA Live TV (geteilt)</string>
+    <string name="tt_auto_name" translatable="false">Live TV Vollbild</string>
+    <string name="tt_auto_name_split" translatable="false">Live TV + Karte</string>
 </resources>

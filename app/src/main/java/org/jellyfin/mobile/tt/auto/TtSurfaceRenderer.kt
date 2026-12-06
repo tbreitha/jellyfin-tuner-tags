@@ -180,7 +180,7 @@ class TtSurfaceRenderer(
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) = releaseDisplay()
 
-    // Bereich, den Android Auto nicht mit eigenen Leisten überdeckt -> Bild und Infoleiste dort einpassen
+    // Bereich, den Android Auto nicht mit eigenen Leisten überdeckt -> Infoleiste dort einpassen
     private var stableArea: Rect? = null
     private var surfaceWidth = 0
     private var surfaceHeight = 0
@@ -194,11 +194,8 @@ class TtSurfaceRenderer(
         val v = views ?: return
         val area = stableArea?.takeIf { !it.isEmpty && surfaceWidth > 0 } ?: Rect(0, 0, surfaceWidth, surfaceHeight)
         val margins = intArrayOf(area.left, area.top, (surfaceWidth - area.right).coerceAtLeast(0), (surfaceHeight - area.bottom).coerceAtLeast(0))
-        (v.aspect.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0], margins[1], margins[2], margins[3]) }
-        v.aspect.requestLayout()
-        // YouTube ebenfalls nur im freien Bereich (nicht unter den Knöpfen von Android Auto)
-        (v.youtube.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0], margins[1], margins[2], margins[3]) }
-        v.youtube.requestLayout()
+        // Bild und YouTube über die ganze Fläche: die Knopfleisten von Android Auto liegen darüber und
+        // blenden sich nach kurzer Zeit aus (Tippen holt sie zurück) – nur die Infoleiste bleibt im freien Bereich
         val gap = (16 * v.root.resources.displayMetrics.density).toInt()
         (v.info.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0] + gap, 0, margins[2] + gap, margins[3] + gap) }
         v.info.requestLayout()

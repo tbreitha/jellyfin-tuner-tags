@@ -129,7 +129,7 @@
             android:name="org.jellyfin.mobile.tt.auto.TtProjectionService"
             android:exported="true"
             android:label="@string/tt_auto_name_split"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/ic_tt_auto_split"
             tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
