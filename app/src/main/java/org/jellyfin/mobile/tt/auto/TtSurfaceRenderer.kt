@@ -75,9 +75,17 @@ class TtSurfaceRenderer(
     private val clockTick = object : Runnable {
         override fun run() {
             views?.clock?.text = java.time.LocalTime.now().format(clockFormat)
-            if (infoVisible) handler.postDelayed(this, 1_000)
+            if (media != null) applyMediaProgress()
+            if (infoVisible || media != null) handler.postDelayed(this, 1_000)
         }
     }
+
+    /** Listen über dem Bild (Sender, Mediathek); wird bei jeder neuen Fläche eingehängt. */
+    var browser: TtBrowser? = null
+
+    // Mediathek: gerade gespieltes Element (null = Live-TV)
+    private var media: BaseItemDto? = null
+    private var mediaQueueText: String? = null
 
     /** Bildformat: 0 = einpassen, 1 = füllen (Zoom, schneidet Ränder ab), 2 = strecken. */
     var scaleMode = 0
@@ -96,8 +104,10 @@ class TtSurfaceRenderer(
     var onSwipe: (Int) -> Unit = {}
 
     private val hideInfo = Runnable {
+        // Musik: Infoleiste bleibt stehen (kein Bild, das sie verdecken würde)
+        if (media?.let(TtLibrary::isAudio) == true) return@Runnable
         infoVisible = false
-        handler.removeCallbacks(clockTick)
+        if (media == null) handler.removeCallbacks(clockTick)
         views?.info?.visibility = View.GONE
     }
 
@@ -184,6 +194,8 @@ class TtSurfaceRenderer(
         player.addListener(videoListener)
         player.videoSize.let { videoListener.onVideoSizeChanged(it) }
         youtube?.attach(v.root.context, v.youtube)
+        browser?.attach(v.root)
+        applyArea()
         applyState()
     }
 
@@ -241,18 +253,30 @@ class TtSurfaceRenderer(
         val gap = (16 * v.root.resources.displayMetrics.density).toInt()
         (v.info.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0] + gap, 0, margins[2] + gap, margins[3] + gap) }
         v.info.requestLayout()
+        (v.audio.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0], margins[1], margins[2], margins[3]) }
+        v.audio.requestLayout()
+        // Listen im freien Bereich (Knöpfe von Android Auto bleiben bedienbar)
+        browser?.setMargins(margins[0], margins[1], margins[2], margins[3])
     }
 
     override fun onClick(x: Float, y: Float) {
+        val b = browser
+        if (b != null && b.isOpen) {
+            b.tap(x, y)
+            return
+        }
         val yt = youtube
         if (yt != null) yt.tap(x, y) else onTap()
     }
 
     override fun onScroll(distanceX: Float, distanceY: Float) {
+        val b = browser
+        if (b != null && b.isOpen) return b.scroll(distanceY.toInt())
         youtube?.scroll(distanceY.toInt())
     }
 
     override fun onFling(velocityX: Float, velocityY: Float) {
+        if (browser?.isOpen == true) return
         if (abs(velocityY) > abs(velocityX) && abs(velocityY) > MIN_FLING) onSwipe(if (velocityY < 0) 1 else -1)
     }
 
@@ -303,6 +327,36 @@ class TtSurfaceRenderer(
         applyState()
     }
 
+    /** Mediathek-Element anzeigen (Titel, Fortschritt; Musik: großes Cover) bzw. zurück zu Live-TV (null). */
+    fun setMedia(item: BaseItemDto?, imageUrl: String?, queueText: String? = null) {
+        media = item
+        mediaQueueText = queueText
+        info = null
+        if (item == null) {
+            infoVisible = false
+            handler.removeCallbacks(clockTick)
+            applyState()
+            return
+        }
+        if (imageUrl != logoUrl) {
+            logoUrl = imageUrl
+            loadLogo()
+        }
+        loadingName = if (TtLibrary.isAudio(item)) null else TtLibrary.title(item)
+        showMediaInfo()
+    }
+
+    /** Infoleiste der Mediathek einblenden (Video: 6 s, Musik: bleibt). */
+    fun showMediaInfo() {
+        if (media == null) return
+        infoVisible = true
+        handler.removeCallbacks(clockTick)
+        handler.post(clockTick)
+        handler.removeCallbacks(hideInfo)
+        handler.postDelayed(hideInfo, INFO_MS)
+        applyState()
+    }
+
     fun hideLoading() {
         if (loadingName == null) return
         loadingName = null
@@ -311,6 +365,21 @@ class TtSurfaceRenderer(
 
     fun toggleInfo(channel: BaseItemDto?, next: BaseItemDto?, logo: String?, list: String = listName) {
         if (infoVisible) hideInfo.run() else if (channel != null) showInfo(channel, next, logo, list)
+    }
+
+    fun toggleMediaInfo() {
+        if (infoVisible) hideInfo.run() else showMediaInfo()
+    }
+
+    private fun applyMediaProgress() {
+        val v = views ?: return
+        val item = media ?: return
+        val duration = item.runTimeTicks?.let { it / 10_000 } ?: player.duration.takeIf { it > 0 } ?: 0
+        val position = player.currentPosition.coerceAtLeast(0)
+        v.bar.progress = if (duration > 0) (position * PROGRESS_MAX / duration).toInt().coerceIn(0, PROGRESS_MAX) else 0
+        v.rest.text = if (duration > 0) "${TtLibrary.clock(position)} / ${TtLibrary.clock(duration)}" else TtLibrary.clock(position)
+        v.audioBar.progress = v.bar.progress
+        v.audioTime.text = v.rest.text
     }
 
     /** Hinweistext mittig (null = keiner). */
@@ -327,7 +396,8 @@ class TtSurfaceRenderer(
 
     private fun applyState() {
         val v = views ?: return
-        v.aspect.visibility = if (videoHidden || youtube != null) View.INVISIBLE else View.VISIBLE
+        val musicOnly = media?.let(TtLibrary::isAudio) == true
+        v.aspect.visibility = if (videoHidden || youtube != null || musicOnly) View.INVISIBLE else View.VISIBLE
         v.youtube.visibility = if (youtube != null) View.VISIBLE else View.GONE
         // während der Fahrt: YouTube abdecken (Ton läuft weiter)
         v.cover.visibility = if (videoHidden && youtube != null) View.VISIBLE else View.GONE
@@ -341,6 +411,30 @@ class TtSurfaceRenderer(
         v.logo.setImageBitmap(logoBitmap)
         v.list.text = listName.ifBlank { "Alle Sender" }
         v.clock.text = java.time.LocalTime.now().format(clockFormat)
+        val item = media
+        val audio = item != null && TtLibrary.isAudio(item)
+        v.audio.visibility = if (audio && youtube == null) View.VISIBLE else View.GONE
+        if (item != null) {
+            if (logoBitmap != null) v.audioCover.setImageBitmap(logoBitmap) else v.audioCover.setImageResource(org.jellyfin.mobile.R.drawable.ic_tt_music)
+            v.audioTitle.text = item.name
+            v.audioSub.text = listOfNotNull(item.albumArtist ?: item.artists?.firstOrNull(), item.album).joinToString(" · ")
+            v.audioQueue.text = mediaQueueText.orEmpty()
+            v.audioQueue.visibility = if (mediaQueueText.isNullOrBlank()) View.GONE else View.VISIBLE
+            // Musik: großes Cover in der Mitte statt Infoleiste
+            v.info.visibility = if (infoVisible && youtube == null && !audio) View.VISIBLE else View.GONE
+            v.list.text = if (audio) "Musik" else "Mediathek"
+            v.name.text = SpannableStringBuilder().apply {
+                append(TtLibrary.title(item), StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            val sub = TtLibrary.subtitle(item.copy(userData = null))
+            v.now.text = sub
+            v.now.visibility = if (sub == null) View.GONE else View.VISIBLE
+            v.barRow.visibility = View.VISIBLE
+            v.next.text = mediaQueueText
+            v.next.visibility = if (mediaQueueText.isNullOrBlank()) View.GONE else View.VISIBLE
+            applyMediaProgress()
+            return
+        }
         val (c, n) = info ?: run { v.info.visibility = View.GONE; return }
         v.info.visibility = if (infoVisible && youtube == null) View.VISIBLE else View.GONE
         v.name.text = SpannableStringBuilder().apply {
@@ -407,6 +501,13 @@ class TtSurfaceRenderer(
         val loading: LinearLayout,
         val loadingLogo: ImageView,
         val loadingName: TextView,
+        val audio: LinearLayout,
+        val audioCover: ImageView,
+        val audioTitle: TextView,
+        val audioSub: TextView,
+        val audioBar: ProgressBar,
+        val audioTime: TextView,
+        val audioQueue: TextView,
     )
 
     private fun buildViews(context: Context): Views {
@@ -514,7 +615,33 @@ class TtSurfaceRenderer(
             visibility = View.GONE
         }
         root.addView(loading, 3, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, side, divider, youtube, cover, loading, loadingLogo, loadingName)
+        // Musik: Cover, Titel, Interpret/Album, Fortschritt (mittig im freien Bereich, unter YouTube)
+        val audioCover = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        val audioTitle = text(24f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER }
+        val audioSub = text(17f, Color.rgb(0xD1, 0xD5, 0xDB)).apply { gravity = Gravity.CENTER }
+        val audioBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = PROGRESS_MAX
+            progressTintList = ColorStateList.valueOf(ACCENT)
+            progressBackgroundTintList = ColorStateList.valueOf(Color.argb(0x55, 0xFF, 0xFF, 0xFF))
+        }
+        val audioTime = text(14f, Color.rgb(0xD1, 0xD5, 0xDB)).apply { gravity = Gravity.CENTER }
+        val audioQueue = text(14f, Color.rgb(0x9C, 0xA3, 0xAF)).apply { gravity = Gravity.CENTER }
+        val audio = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(24), dp(16), dp(24), dp(16))
+            addView(audioCover, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(audioTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            addView(audioSub, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(audioBar, LinearLayout.LayoutParams(dp(320), dp(6)).apply { topMargin = dp(12) })
+            addView(audioTime, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            addView(audioQueue, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            visibility = View.GONE
+        }
+        root.addView(audio, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, side, divider, youtube, cover, loading,
+            loadingLogo, loadingName, audio, audioCover, audioTitle, audioSub, audioBar, audioTime, audioQueue)
     }
 
     private fun resizeMode(mode: Int) = when (mode) {

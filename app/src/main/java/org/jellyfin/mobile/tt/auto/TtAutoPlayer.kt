@@ -16,13 +16,17 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.MediaSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
 import org.jellyfin.mobile.utils.applyDefaultAudioAttributes
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.client.extensions.hlsSegmentApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
 import org.jellyfin.sdk.api.client.extensions.playStateApi
@@ -33,6 +37,7 @@ import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.api.PlaybackInfoDto
 import org.jellyfin.sdk.model.api.PlaybackOrder
+import org.jellyfin.sdk.model.api.PlaybackProgressInfo
 import org.jellyfin.sdk.model.api.PlaybackStartInfo
 import org.jellyfin.sdk.model.api.PlaybackStopInfo
 import org.jellyfin.sdk.model.api.RepeatMode
@@ -108,8 +113,17 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     var current: BaseItemDto? = null
         private set
 
+    /** Gerade gespieltes Mediathek-Element (Film, Folge, Titel); null bei Live-TV. */
+    var currentItem: BaseItemDto? = null
+        private set
+
     /** Fehlermeldung bei Wiedergabefehler (Text für die Anzeige). */
     var onError: (String) -> Unit = {}
+
+    /** Mediathek-Element zu Ende gespielt (nächstes aus der Warteschlange). */
+    var onEnded: () -> Unit = {}
+
+    private var progressJob: Job? = null
 
     init {
         player.addListener(object : Player.Listener {
@@ -117,12 +131,140 @@ class TtAutoPlayer(context: Context) : KoinComponent {
                 Timber.e(error, "Auto-Wiedergabe")
                 onError(error.errorCodeName)
             }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED && currentItem != null) onEnded()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (currentItem != null) reportProgress()
+            }
         })
+    }
+
+    /** Mediathek-Element abspielen (Film, Folge, Musiktitel) ab [startTicks]; Fortschritt wird an den Server gemeldet. */
+    suspend fun playItem(item: BaseItemDto, maxBitrate: Int, startTicks: Long = 0): Result<Unit> {
+        stop()
+        current = null
+        currentItem = item
+        val audio = TtLibrary.isAudio(item)
+        val src = try {
+            val info = withContext(Dispatchers.IO) {
+                api.mediaInfoApi.getPostedPlaybackInfo(
+                    itemId = item.id,
+                    data = PlaybackInfoDto(
+                        deviceProfile = profiles.getDeviceProfile(),
+                        maxStreamingBitrate = maxBitrate,
+                        startTimeTicks = startTicks.takeIf { it > 0 },
+                        // Datei direkt vom Server (statisch) ist unterwegs genauso erreichbar wie ein Stream
+                        enableDirectPlay = true,
+                        enableDirectStream = true,
+                        enableTranscoding = true,
+                    ),
+                ).content
+            }
+            val sourceInfo = info.mediaSources.firstOrNull()
+                ?: return Result.failure(IllegalStateException("Keine Quelle (${info.errorCode})"))
+            RemoteJellyfinMediaSource(
+                itemId = item.id,
+                item = item,
+                sourceInfo = sourceInfo,
+                playSessionId = requireNotNull(info.playSessionId),
+                liveStreamId = sourceInfo.liveStreamId,
+                maxStreamingBitrate = maxBitrate,
+                playbackDetails = null,
+            )
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        source = src
+        val (url, mime) = if (audio) audioUrl(src) else streamUrl(src)
+        Timber.i("Auto-Mediathek %s: %s", src.playMethod, url.substringBefore('?'))
+        val metadata = MediaMetadata.Builder()
+            .setTitle(item.name)
+            .setArtist(item.seriesName ?: item.albumArtist ?: item.artists?.firstOrNull())
+            .setAlbumTitle(item.album)
+            .build()
+        val mediaItem = MediaItem.Builder().setMediaId(item.id.toString()).setUri(url).setMimeType(mime).setMediaMetadata(metadata).build()
+        player.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
+        // wie der Player der App: Server kennt die Startstelle, der Player springt hin (HLS-Liste umfasst den ganzen Film)
+        if (startTicks > 0) player.seekTo(startTicks / 10_000)
+        player.prepare()
+        player.play()
+        reportStart(src, canSeek = true, positionTicks = startTicks)
+        progressJob?.cancel()
+        progressJob = scope.launch {
+            while (isActive) {
+                delay(PROGRESS_MS)
+                reportProgress()
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    /** Position im Film (ms). */
+    val positionMs: Long get() = player.currentPosition
+
+    /** Gesamtdauer (ms) laut Server, sonst laut Player. */
+    val durationMs: Long
+        get() = currentItem?.runTimeTicks?.let { it / 10_000 } ?: player.duration.takeIf { it > 0 } ?: 0
+
+    /** Spulen um [deltaMs] (Live-TV: nicht möglich). */
+    fun seekBy(deltaMs: Long) {
+        if (currentItem == null) return
+        val target = (player.currentPosition + deltaMs).coerceAtLeast(0)
+        val max = player.duration.takeIf { it > 0 }
+        player.seekTo(if (max != null) target.coerceAtMost(max - 1_000) else target)
+    }
+
+    private fun audioUrl(src: RemoteJellyfinMediaSource): Pair<String, String?> {
+        val info = src.sourceInfo
+        return when (src.playMethod) {
+            PlayMethod.TRANSCODE -> {
+                val path = requireNotNull(info.transcodingUrl) { "Keine Transkodier-Adresse" }
+                api.createUrl(path) to (if (info.transcodingSubProtocol == MediaStreamProtocol.HLS) MimeTypes.APPLICATION_M3U8 else null)
+            }
+            else -> api.audioApi.getAudioStreamUrl(
+                itemId = src.itemId,
+                static = true,
+                playSessionId = src.playSessionId,
+                mediaSourceId = src.id,
+                deviceId = api.deviceInfo.id,
+            ) to null
+        }
+    }
+
+    private fun reportProgress() {
+        val src = source ?: return
+        if (currentItem == null) return
+        val position = positionMs * 10_000
+        val paused = !player.playWhenReady
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    api.playStateApi.reportPlaybackProgress(
+                        PlaybackProgressInfo(
+                            canSeek = true,
+                            itemId = src.itemId,
+                            mediaSourceId = src.id,
+                            playSessionId = src.playSessionId,
+                            playMethod = src.playMethod,
+                            positionTicks = position,
+                            isPaused = paused,
+                            isMuted = false,
+                            repeatMode = RepeatMode.REPEAT_NONE,
+                            playbackOrder = PlaybackOrder.DEFAULT,
+                        ),
+                    )
+                }
+            }.onFailure { Timber.w(it, "reportPlaybackProgress") }
+        }
     }
 
     /** Sender abspielen; vorheriger Stream wird beim Server beendet. */
     suspend fun play(channel: BaseItemDto, maxBitrate: Int, programme: String? = null): Result<Unit> {
         stop()
+        currentItem = null
         current = channel
         // Direktwiedergabe (lokaler Tuner-Pfad) wäre unterwegs nicht erreichbar -> Direct Stream oder Transkodierung
         // Live TV: ohne mediaSourceId anfragen (Live-Quellen haben eigene IDs, nicht die Sender-ID)
@@ -165,7 +307,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         player.setMediaSource(mediaSourceFactory.createMediaSource(item))
         player.prepare()
         player.play()
-        reportStart(src)
+        reportStart(src, canSeek = false, positionTicks = null)
         return Result.success(Unit)
     }
 
@@ -200,7 +342,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         }
     }
 
-    private fun reportStart(src: RemoteJellyfinMediaSource) {
+    private fun reportStart(src: RemoteJellyfinMediaSource, canSeek: Boolean, positionTicks: Long?) {
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -213,7 +355,8 @@ class TtAutoPlayer(context: Context) : KoinComponent {
                             mediaSourceId = src.id,
                             isPaused = false,
                             isMuted = false,
-                            canSeek = false,
+                            canSeek = canSeek,
+                            positionTicks = positionTicks,
                             repeatMode = RepeatMode.REPEAT_NONE,
                             playbackOrder = PlaybackOrder.DEFAULT,
                         ),
@@ -227,6 +370,10 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     fun stop() {
         val src = source ?: return
         source = null
+        progressJob?.cancel()
+        progressJob = null
+        // Mediathek: Position mitschicken -> am Fernseher/Handy an derselben Stelle weiterschauen
+        val position = if (currentItem != null) positionMs * 10_000 else null
         player.stop()
         player.clearMediaItems()
         CoroutineScope(Dispatchers.IO).launch {
@@ -237,6 +384,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
                         mediaSourceId = src.id,
                         playSessionId = src.playSessionId,
                         liveStreamId = src.liveStreamId,
+                        positionTicks = position,
                         failed = false,
                     ),
                 )
@@ -249,9 +397,19 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         }
     }
 
+    /** Mediathek beenden (zurück zum Live-TV). */
+    fun clearItem() {
+        stop()
+        currentItem = null
+    }
+
     fun release() {
         stop()
         session?.release()
         player.release()
+    }
+
+    private companion object {
+        const val PROGRESS_MS = 10_000L
     }
 }

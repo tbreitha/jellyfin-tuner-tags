@@ -1,0 +1,365 @@
+package org.jellyfin.mobile.tt.auto
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ProgressBar
+import android.widget.TextView
+
+/**
+ * Tuner-Tags: Listen-Ansicht über dem Bild (wie bei Fermata) – Senderliste, Senderlisten-Auswahl und Mediathek
+ * (Filme, Serien, Musik). Wird in beiden Einstiegen genutzt: im geteilten Bildschirm per Touch, im Vollbild auf
+ * der Zeichenfläche (Android Auto meldet dort Tipp-Positionen und Wischen, die hier weitergegeben werden).
+ * Ohne Vorlagen gibt es keine Begrenzung der Tiefe (Serie → Staffel → Folge) oder der Länge der Listen.
+ */
+class TtBrowser(private val live: TtLiveController) {
+    class Row(
+        val title: String,
+        val subtitle: String? = null,
+        val image: () -> Bitmap? = { null },
+        val browsable: Boolean = false,
+        val hasImage: Boolean = true,
+        val onClick: () -> Unit,
+    )
+
+    private class Page(val title: String, val kind: Kind, val node: TtNode? = null) {
+        var rows: List<Row>? = null
+        var failed = false
+        var selection = 0
+    }
+
+    private enum class Kind { CHANNELS, TAGS, LIBRARY }
+
+    private val stack = ArrayList<Page>()
+
+    /** Liste offen? */
+    val isOpen: Boolean get() = stack.isNotEmpty()
+
+    /** Zeigt gerade die Mediathek? */
+    val inLibrary: Boolean get() = stack.lastOrNull()?.kind == Kind.LIBRARY
+
+    /** Geöffnet/geschlossen/andere Seite (Knöpfe anpassen). */
+    var onChanged: () -> Unit = {}
+
+    /** Suche gewünscht (Tastatur des jeweiligen Einstiegs öffnen). */
+    var onSearch: () -> Unit = {}
+
+    // ---------- Inhalt ----------
+
+    fun showChannels() {
+        stack.clear()
+        push(Page(live.tv?.selectedList?.ifBlank { null } ?: "Alle Sender", Kind.CHANNELS))
+        val page = stack.last()
+        live.loadChannels { list ->
+            page.rows = list.map { c ->
+                val now = TtLiveTv.nowText(c)
+                val rest = TtLiveTv.remainingMinutes(c)?.let { min -> if (min < 60) "noch $min Min." else "noch ${min / 60}:${"%02d".format(min % 60)} Std." }
+                Row(
+                    title = if (c.id == live.currentChannelId && !live.mediaActive) "▶ ${TtLiveTv.label(c)}" else TtLiveTv.label(c),
+                    subtitle = listOfNotNull(now, rest).joinToString(" · ").ifBlank { null },
+                    image = { live.logos[c.id] },
+                ) {
+                    live.play(c)
+                    close()
+                }
+            }
+            page.selection = (list.indexOfFirst { it.id == live.currentChannelId } - 1).coerceAtLeast(0)
+            live.loadLogos(list) { refresh() }
+            refresh(scroll = true)
+        }
+    }
+
+    private fun showTags() {
+        push(Page("Senderliste wählen", Kind.TAGS))
+        val page = stack.last()
+        live.loadTags { list ->
+            val selected = live.tv?.selectedList.orEmpty()
+            page.rows = (listOf("") + list).map { tag ->
+                Row(tag.ifBlank { "Alle Sender" }, if (tag.equals(selected, ignoreCase = true)) "ausgewählt" else null, hasImage = false) {
+                    live.tv?.selectedList = tag
+                    live.listChanged { showChannels() }
+                }
+            }
+            refresh(scroll = true)
+        }
+    }
+
+    /** Mediathek an Stelle [node] öffnen (Startseite: neu beginnen). */
+    fun showLibrary(node: TtNode = TtNode.Root) {
+        if (node === TtNode.Root || stack.lastOrNull()?.kind != Kind.LIBRARY) stack.clear()
+        push(Page(node.title, Kind.LIBRARY, node))
+        val page = stack.last()
+        live.loadEntries(node) { entries ->
+            page.failed = entries == null
+            val list = entries.orEmpty()
+            val playing = live.mediaItem?.id
+            page.rows = list.map { e ->
+                Row(
+                    title = if (e.play != null && e.play.id == playing) "▶ ${e.title}" else e.title,
+                    subtitle = e.subtitle,
+                    image = { e.imageId?.let { live.images[it] } },
+                    browsable = e.open != null,
+                    hasImage = list.any { it.imageUrl != null },
+                ) {
+                    val open = e.open
+                    if (open != null) showLibrary(open) else if (live.playEntry(e)) close()
+                }
+            }
+            live.loadImages(list) { refresh() }
+            refresh(scroll = true)
+        }
+    }
+
+    fun search(query: String) {
+        if (query.isBlank()) return
+        showLibrary(TtNode.Search(query.trim()))
+    }
+
+    /** Eine Seite zurück; false = war schon die erste (dann geschlossen). */
+    fun back(): Boolean {
+        if (stack.size <= 1) {
+            close()
+            return false
+        }
+        saveSelection()
+        stack.removeAt(stack.size - 1)
+        render(scroll = true)
+        onChanged()
+        return true
+    }
+
+    fun close() {
+        if (stack.isEmpty()) return
+        stack.clear()
+        render()
+        onChanged()
+    }
+
+    private fun push(page: Page) {
+        saveSelection()
+        stack.add(page)
+        render(scroll = true)
+        onChanged()
+    }
+
+    private fun saveSelection() {
+        val lv = listView ?: return
+        stack.lastOrNull()?.selection = lv.firstVisiblePosition
+    }
+
+    private fun refresh(scroll: Boolean = false) = render(scroll)
+
+    // ---------- Bedienung von außen (Vollbild: Android Auto meldet Tipp-Positionen und Wischen) ----------
+
+    /** Antippen an Flächen-Koordinaten; true = Liste hat es angenommen. */
+    fun tap(x: Float, y: Float): Boolean {
+        val root = panel ?: return false
+        if (!isOpen) return false
+        val loc = IntArray(2)
+        root.getLocationInWindow(loc)
+        val lx = x - loc[0]
+        val ly = y - loc[1]
+        if (lx < 0 || ly < 0 || lx > root.width || ly > root.height) return false
+        val t = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, lx, ly, 0)
+        val up = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, lx, ly, 0)
+        root.dispatchTouchEvent(down)
+        root.dispatchTouchEvent(up)
+        down.recycle()
+        up.recycle()
+        return true
+    }
+
+    /** Blättern um [dy] Pixel (+ = weiter nach unten). */
+    fun scroll(dy: Int) {
+        listView?.smoothScrollBy(dy, 150)
+    }
+
+    /** Eine Bildschirmseite blättern (+1 weiter, −1 zurück). */
+    fun page(step: Int) {
+        val lv = listView ?: return
+        lv.smoothScrollBy(step * (lv.height * 4 / 5), 250)
+    }
+
+    // ---------- Ansicht ----------
+
+    private var panel: LinearLayout? = null
+    private var listView: ListView? = null
+    private var titleView: TextView? = null
+    private var backView: TextView? = null
+    private var actionView: TextView? = null
+    private var loadingView: View? = null
+    private var emptyView: TextView? = null
+
+    private val adapter = object : BaseAdapter() {
+        private val rows: List<Row> get() = stack.lastOrNull()?.rows.orEmpty()
+        override fun getCount() = rows.size
+        override fun getItem(position: Int): Any = rows[position]
+        override fun getItemId(position: Int) = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = (convertView as? LinearLayout) ?: newRow(parent.context)
+            val r = rows[position]
+            val image = row.getChildAt(0) as ImageView
+            val texts = row.getChildAt(1) as LinearLayout
+            val arrow = row.getChildAt(2) as TextView
+            val bmp = r.image()
+            image.setImageBitmap(bmp)
+            image.visibility = if (r.hasImage) View.VISIBLE else View.GONE
+            (texts.getChildAt(0) as TextView).text = r.title
+            (texts.getChildAt(1) as TextView).apply {
+                text = r.subtitle
+                visibility = if (r.subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
+            }
+            arrow.visibility = if (r.browsable) View.VISIBLE else View.GONE
+            return row
+        }
+    }
+
+    /** Ansicht in [parent] einhängen (bei neuer Zeichenfläche erneut aufrufen; Inhalt bleibt). */
+    fun attach(parent: FrameLayout) {
+        panel?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        val v = build(parent.context)
+        parent.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        render(scroll = true)
+    }
+
+    /** Ränder (freier Bereich neben den Knöpfen von Android Auto). */
+    fun setMargins(left: Int, top: Int, right: Int, bottom: Int) {
+        val p = panel ?: return
+        (p.layoutParams as? FrameLayout.LayoutParams)?.let {
+            it.setMargins(left, top, right, bottom)
+            p.requestLayout()
+        }
+    }
+
+    private fun render(scroll: Boolean = false) {
+        val p = panel ?: return
+        val page = stack.lastOrNull()
+        p.visibility = if (page == null) View.GONE else View.VISIBLE
+        if (page == null) return
+        titleView?.text = page.title
+        backView?.text = if (stack.size > 1) "‹" else "✕"
+        actionView?.apply {
+            when (page.kind) {
+                Kind.CHANNELS -> { text = "Liste wechseln"; visibility = View.VISIBLE }
+                Kind.LIBRARY -> { text = "Suchen"; visibility = View.VISIBLE }
+                Kind.TAGS -> visibility = View.GONE
+            }
+        }
+        val loading = page.rows == null
+        loadingView?.visibility = if (loading) View.VISIBLE else View.GONE
+        val empty = !loading && page.rows.isNullOrEmpty()
+        emptyView?.apply {
+            text = if (page.failed) "Keine Verbindung zum Jellyfin-Server" else "Hier ist nichts"
+            visibility = if (empty) View.VISIBLE else View.GONE
+        }
+        adapter.notifyDataSetChanged()
+        if (scroll) listView?.setSelection(page.selection)
+    }
+
+    private fun dp(context: Context, v: Int) =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt()
+
+    private fun text(context: Context, size: Float, color: Int) = TextView(context).apply {
+        setTextColor(color)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    private fun newRow(context: Context) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(context, 68)
+        setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6))
+        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER },
+            LinearLayout.LayoutParams(dp(context, 80), dp(context, 56)).apply { marginEnd = dp(context, 12) })
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(context, 18f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) })
+                addView(text(context, 14f, Color.rgb(0xD1, 0xD5, 0xDB)))
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        addView(text(context, 26f, Color.rgb(0x9C, 0xA3, 0xAF)).apply { text = "›"; setPadding(dp(context, 8), 0, 0, 0) })
+    }
+
+    private fun build(context: Context): View {
+        fun dp(v: Int) = dp(context, v)
+        val title = text(context, 20f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) }
+        val back = text(context, 26f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(2), dp(16), dp(2))
+            setOnClickListener { live.safe("Liste zurück") { back() } }
+        }
+        val action = text(context, 16f, Color.WHITE).apply {
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.argb(0x99, 0xF9, 0x73, 0x16)) }
+            setOnClickListener {
+                live.safe("Liste Knopf") {
+                    when (stack.lastOrNull()?.kind) {
+                        Kind.CHANNELS -> showTags()
+                        Kind.LIBRARY -> onSearch()
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(12), dp(8))
+            addView(back, LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(action)
+        }
+        val list = ListView(context).apply {
+            adapter = this@TtBrowser.adapter
+            divider = GradientDrawable().apply { setColor(Color.argb(0x22, 0xFF, 0xFF, 0xFF)) }
+            dividerHeight = dp(1)
+            isVerticalScrollBarEnabled = true
+            setOnItemClickListener { _, _, position, _ ->
+                live.safe("Liste wählen") { stack.lastOrNull()?.rows?.getOrNull(position)?.onClick?.invoke() }
+            }
+        }
+        val loading = ProgressBar(context).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0xF9, 0x73, 0x16)) }
+        val empty = text(context, 18f, Color.rgb(0xD1, 0xD5, 0xDB)).apply { gravity = Gravity.CENTER }
+        val body = FrameLayout(context).apply {
+            addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(loading, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+            addView(empty, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        val p = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(0xF2, 0x0B, 0x12, 0x20))
+            addView(header)
+            addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            isClickable = true
+            visibility = View.GONE
+        }
+        panel = p
+        listView = list
+        titleView = title
+        backView = back
+        actionView = action
+        loadingView = loading
+        emptyView = empty
+        return p
+    }
+}

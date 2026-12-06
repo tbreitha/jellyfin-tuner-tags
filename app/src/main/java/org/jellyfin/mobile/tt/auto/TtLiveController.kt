@@ -55,6 +55,26 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     // von der anderen Variante angehalten -> beim Zurückkommen diesen Sender fortsetzen
     private var takenOver: BaseItemDto? = null
 
+    /** Mediathek (Filme, Serien, Musik); null bis die Anmeldung geladen ist. */
+    var library: TtLibrary? = null
+        private set
+
+    /** Mediathek-Wiedergabe: Warteschlange und Position darin. */
+    private var queue: List<BaseItemDto> = emptyList()
+    private var queueIndex = 0
+    val mediaItem: BaseItemDto? get() = autoPlayer.currentItem
+    val mediaActive: Boolean get() = autoPlayer.currentItem != null && !youtubeActive
+    val mediaIsAudio: Boolean get() = autoPlayer.currentItem?.let(TtLibrary::isAudio) == true
+
+    // von der anderen Variante angehaltenes Mediathek-Element (mit Position)
+    private var takenOverMedia: Pair<BaseItemDto, Long>? = null
+
+    /** Listen über dem Bild (Senderliste, Mediathek) – gleiche Ansicht in beiden Einstiegen. */
+    val browser = TtBrowser(this)
+
+    /** Bilder für die Mediathek-Listen (Cover/Poster je Element). */
+    val images = HashMap<UUID, Bitmap>()
+
     /** YouTube statt Live-TV (gleiche Fläche). */
     val youtube = TtYouTube()
     var youtubeActive = false
@@ -73,6 +93,8 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
                 scope.launch { TtCrashReport.info(api, where, "$text\n${renderer.sizeText()}") }
             }
         }
+        renderer.browser = browser
+        browser.onChanged = { onChanged() }
         TtCrashReport.install(api)
         renderer.onTap = { toggleInfo() }
         renderer.onSwipe = { zap(it) }
@@ -82,6 +104,8 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
         }
         // Lenkradtasten / Titel vor-zurück am Autoradio schalten Sender um (bei YouTube nicht)
         autoPlayer.onSkip = { step -> if (!youtubeActive) zap(step) }
+        // Mediathek: nach dem Ende automatisch das Nächste aus der Warteschlange
+        autoPlayer.onEnded = { if (!skipMedia(1)) mediaFinished() }
     }
 
     /** Knopfdruck abgesichert ausführen. */
@@ -113,8 +137,14 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
             renderer.setMessage("Bitte zuerst in der App „Jellyfin AA“ auf dem Handy anmelden.")
             return
         }
-        val t = TtLiveTv(context, api, user.userId)
+        startWithUser(user.userId)
+    }
+
+    /** Mit angemeldetem Benutzer starten (auch für die Debug-Vorschau, die sich selbst anmeldet). */
+    suspend fun startWithUser(userId: UUID) {
+        val t = TtLiveTv(context, api, userId)
         tv = t
+        library = TtLibrary(api, userId)
         autoPlayer.audioOffsetMs = t.audioOffsetMs
         val list = runCatching { t.channels() }.getOrElse {
             Timber.e(it, "Sender laden")
@@ -137,6 +167,9 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
             youtubeActive = false
             renderer.setYouTube(null)
         }
+        if (autoPlayer.currentItem != null) autoPlayer.clearItem()
+        takenOverMedia = null
+        renderer.setMedia(null, null)
         // andere Variante (Vollbild/geteilt) anhalten -> nie zwei Streams gleichzeitig
         active?.takeIf { it !== this }?.takeOver()
         active = this
@@ -144,6 +177,7 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
         val current = autoPlayer.current
         if (current != null && current.id != channel.id) t.previousChannelId = current.id
         t.lastChannelId = channel.id
+        renderer.setVideoHidden(moving)
         renderer.setMessage(if (moving) movingMessage else null)
         renderer.showLoading(channel, t.logoUrl(channel))
         renderer.showInfo(channel, t.next[channel.id], t.logoUrl(channel), t.selectedList)
@@ -162,6 +196,12 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
             youtube.pause()
             return
         }
+        autoPlayer.currentItem?.let { item ->
+            takenOverMedia = item to autoPlayer.positionMs * 10_000
+            autoPlayer.stop()
+            renderer.setMessage("Läuft gerade in der anderen Ansicht von Jellyfin AA.")
+            return
+        }
         takenOver = autoPlayer.current
         autoPlayer.stop()
         renderer.setMessage("Läuft gerade in der anderen Ansicht von Jellyfin AA.")
@@ -169,6 +209,11 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
 
     /** Ansicht wieder sichtbar: war sie von der anderen Variante angehalten, Sender fortsetzen. */
     fun resume() {
+        takenOverMedia?.let { (item, ticks) ->
+            takenOverMedia = null
+            playMedia(item, queue.ifEmpty { listOf(item) }, ticks)
+            return
+        }
         val c = takenOver ?: return
         // Ton-Versatz könnte inzwischen am Handy geändert worden sein
         tv?.let { autoPlayer.audioOffsetMs = it.audioOffsetMs }
@@ -177,6 +222,11 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
 
     fun zap(step: Int) {
         if (youtubeActive) return
+        if (mediaActive) {
+            // Musik/Folgen: nächster/vorheriger Titel; einzelner Film: 30 s vor bzw. 10 s zurück
+            if (!skipMedia(step)) seek(if (step > 0) FORWARD_MS else -BACK_MS)
+            return
+        }
         val t = tv ?: return
         scope.launch {
             runCatching { t.channels() } // Liste ggf. auffrischen (60 s Zwischenspeicher)
@@ -226,15 +276,16 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     fun togglePause() {
         if (youtubeActive) return youtube.togglePlay()
         val p = autoPlayer.player
-        if (takenOver != null) return resume()
+        if (takenOver != null || takenOverMedia != null) return resume()
         p.playWhenReady = !p.playWhenReady
         onChanged()
     }
 
-    val playing: Boolean get() = autoPlayer.player.playWhenReady && takenOver == null
+    val playing: Boolean get() = autoPlayer.player.playWhenReady && takenOver == null && takenOverMedia == null
 
     fun toggleInfo() {
         if (youtubeActive) return
+        if (mediaActive) return renderer.toggleMediaInfo()
         val t = tv ?: return
         val c = autoPlayer.current?.let { t.channel(it.id) ?: it }
         renderer.toggleInfo(c, c?.let { t.next[it.id] }, c?.let { t.logoUrl(it) }, t.selectedList)
@@ -246,6 +297,113 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
         renderer.scaleMode = mode
         prefs.edit().putInt(KEY_SCALE, mode).apply()
         renderer.flash("${SCALE_NAMES[mode]}\n${renderer.sizeText()}")
+    }
+
+    // ---------- Mediathek ----------
+
+    /** Einträge einer Mediathek-Stelle laden. */
+    fun loadEntries(node: TtNode, onLoaded: (List<TtEntry>?) -> Unit) {
+        val lib = library ?: return onLoaded(emptyList())
+        scope.launch {
+            onLoaded(runCatching { lib.entries(node) }.onFailure { Timber.e(it, "Mediathek %s", node.title) }.getOrNull())
+        }
+    }
+
+    /** Cover/Poster der Einträge laden (für die Listen), danach [onLoaded]. */
+    fun loadImages(entries: List<TtEntry>, onLoaded: () -> Unit) {
+        val missing = entries.filter { it.imageId != null && it.imageUrl != null && it.imageId !in images }
+        if (missing.isEmpty()) return
+        scope.launch {
+            val loader = SingletonImageLoader.get(context)
+            for (e in missing) {
+                val image = runCatching {
+                    loader.execute(ImageRequest.Builder(context).data(e.imageUrl).allowHardware(false).build()).image
+                }.getOrNull() ?: continue
+                images[e.imageId!!] = image.toBitmap()
+            }
+            onLoaded()
+        }
+    }
+
+    /** Eintrag gewählt: abspielen (true) – Ordner öffnet die Oberfläche selbst. */
+    fun playEntry(entry: TtEntry): Boolean {
+        val item = entry.play ?: return false
+        playMedia(item, entry.queue.ifEmpty { listOf(item) }, entry.startTicks ?: 0)
+        return true
+    }
+
+    /** Film/Folge/Titel abspielen; [queue] = was danach kommt (beginnt mit [item]). */
+    fun playMedia(item: BaseItemDto, list: List<BaseItemDto>, startTicks: Long = 0) {
+        val t = tv ?: return
+        if (youtubeActive) {
+            youtubeActive = false
+            renderer.setYouTube(null)
+        }
+        active?.takeIf { it !== this }?.takeOver()
+        active = this
+        takenOver = null
+        takenOverMedia = null
+        queue = list
+        queueIndex = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+        renderer.setMessage(if (moving && !TtLibrary.isAudio(item)) movingMessage else null)
+        renderer.setVideoHidden(moving && !TtLibrary.isAudio(item))
+        renderer.setMedia(item, library?.image(item, COVER_HEIGHT), queueText())
+        scope.launch {
+            // Folge allein (Weiterschauen/Als Nächstes): restliche Staffel anhängen
+            if (item.type == org.jellyfin.sdk.model.api.BaseItemKind.EPISODE && queue.size == 1) {
+                library?.seasonQueue(item)?.let { q -> queue = q; queueIndex = 0 }
+            }
+            autoPlayer.playItem(item, t.bitrate, startTicks).onFailure {
+                Timber.e(it, "Mediathek-Wiedergabe")
+                renderer.hideLoading()
+                renderer.setMessage("Kann nicht abgespielt werden")
+            }
+            onChanged()
+        }
+        onChanged()
+    }
+
+    private fun queueText(): String? {
+        if (queue.size < 2) return null
+        val next = queue.getOrNull(queueIndex + 1)
+        return "${queueIndex + 1} von ${queue.size}" + (next?.let { " · Danach: ${TtLibrary.title(it)}" } ?: "")
+    }
+
+    /** Nächstes/voriges Element der Warteschlange; false = gibt es nicht. */
+    fun skipMedia(step: Int): Boolean {
+        if (!mediaActive) return false
+        // Zurück bei Musik: nach 5 s erst an den Anfang des Titels
+        if (step < 0 && mediaIsAudio && autoPlayer.positionMs > RESTART_MS) {
+            autoPlayer.player.seekTo(0)
+            return true
+        }
+        val next = queue.getOrNull(queueIndex + step) ?: return false
+        playMedia(next, queue, if (TtLibrary.isAudio(next)) 0 else next.userData?.playbackPositionTicks?.takeIf { next.userData?.played != true } ?: 0)
+        return true
+    }
+
+    /** Spulen in der Mediathek-Wiedergabe. */
+    fun seek(deltaMs: Long) {
+        if (!mediaActive) return
+        autoPlayer.seekBy(deltaMs)
+        renderer.showMediaInfo()
+    }
+
+    /** Warteschlange zu Ende: Hinweis, Bild bleibt stehen. */
+    private fun mediaFinished() {
+        renderer.setMessage("Zu Ende – Mediathek oder TV wählen")
+        onChanged()
+    }
+
+    /** Mediathek beenden, zurück zum zuletzt gesehenen Sender. */
+    fun backToTv() {
+        val t = tv ?: return
+        if (youtubeActive) return closeYouTube()
+        autoPlayer.clearItem()
+        renderer.setMedia(null, null)
+        val c = t.channel(t.lastChannelId)
+        if (c != null) play(c) else zap(0)
+        onChanged()
     }
 
     /** Logos der Sender laden (für die Liste), danach [onLoaded]. */
@@ -272,6 +430,9 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
         active?.takeIf { it !== this }?.takeOver()
         active = this
         takenOver = null
+        takenOverMedia = null
+        autoPlayer.clearItem()
+        renderer.setMedia(null, null)
         autoPlayer.stop()
         youtubeActive = true
         renderer.hideLoading()
@@ -296,13 +457,19 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
         if (nowMoving == moving && (!nowMoving || message == movingMessage)) return
         moving = nowMoving
         movingMessage = message
-        renderer.setVideoHidden(nowMoving)
-        renderer.setMessage(if (nowMoving) message else null)
+        // Musik: Cover darf bleiben, nur Bewegtbild wird verdeckt
+        val audio = youtubeActive.not() && mediaIsAudio
+        renderer.setVideoHidden(nowMoving && !audio)
+        renderer.setMessage(if (nowMoving && !audio) message else null)
         onChanged()
     }
 
     companion object {
         private const val KEY_SCALE = "scale"
+        const val FORWARD_MS = 30_000L
+        const val BACK_MS = 10_000L
+        private const val RESTART_MS = 5_000L
+        private const val COVER_HEIGHT = 600
         private val SCALE_NAMES = listOf("Bild einpassen", "Bild füllen (Ränder abgeschnitten)", "Bild strecken")
         const val DRIVING = "Während der Fahrt nur Ton – das Bild kommt im Stand zurück."
 

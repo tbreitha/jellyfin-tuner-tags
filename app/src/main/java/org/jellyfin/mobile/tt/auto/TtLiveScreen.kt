@@ -24,7 +24,8 @@ import timber.log.Timber
 
 /**
  * Tuner-Tags: Hauptansicht in Android Auto (Vollbild, Navigations-App) – Live-TV-Bild im Vollbild, oben rechts
- * Senderliste, Kanal −/+ und letzter Sender, unten Pause und Info. Wischen hoch/runter schaltet um.
+ * Senderliste, Kanal −/+ und letzter Sender, unten Pause, Mediathek, YouTube, Bildformat. Wischen hoch/runter
+ * schaltet um. Mediathek (Filme, Serien, Musik) als Liste über dem Bild, Wiedergabe auf derselben Fläche.
  */
 class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
     private val live = TtLiveController(carContext, "Android Auto")
@@ -95,6 +96,8 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
 
     override fun onGetTemplate(): Template {
         if (live.youtubeActive) return youtubeTemplate()
+        if (live.browser.isOpen) return browserTemplate()
+        if (live.mediaActive) return mediaTemplate()
         val strip = ActionStrip.Builder()
             .addAction(action(R.drawable.ic_tt_list, "Sender") { screenManager.push(TtChannelListScreen(carContext, this)) })
             .addAction(action(R.drawable.ic_tt_down) { live.zap(-1) })
@@ -103,14 +106,64 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
             .build()
         val builder = NavigationTemplate.Builder().setActionStrip(strip)
         if (carContext.carAppApiLevel >= 2) {
+            // Infoleiste: Bild antippen
             builder.setMapActionStrip(
                 ActionStrip.Builder()
                     .addAction(action(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play) { live.togglePause() })
-                    .addAction(action(R.drawable.ic_tt_info) { live.toggleInfo() })
+                    .addAction(action(R.drawable.ic_tt_library) { live.browser.showLibrary() })
                     .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
                     .addAction(action(R.drawable.ic_tt_aspect) { live.cycleScale() })
                     .build(),
             )
+        }
+        return builder.build()
+    }
+
+    /** Film/Folge/Musik: oben Mediathek, zurück/vor, TV; unten Pause, Bildformat, YouTube. */
+    private fun mediaTemplate(): Template {
+        val audio = live.mediaIsAudio
+        val strip = ActionStrip.Builder()
+            .addAction(action(R.drawable.ic_tt_library, "Mediathek") { live.browser.showLibrary() })
+            .addAction(action(if (audio) R.drawable.ic_tt_prev else R.drawable.ic_tt_rewind) {
+                if (audio) live.skipMedia(-1) else live.seek(-TtLiveController.BACK_MS)
+            })
+            .addAction(action(if (audio) R.drawable.ic_tt_next else R.drawable.ic_tt_forward) {
+                if (audio) live.skipMedia(1) else live.seek(TtLiveController.FORWARD_MS)
+            })
+            .addAction(action(R.drawable.ic_tt_tv, "TV") { live.backToTv() })
+            .build()
+        val builder = NavigationTemplate.Builder().setActionStrip(strip)
+        if (carContext.carAppApiLevel >= 2) {
+            builder.setMapActionStrip(
+                ActionStrip.Builder()
+                    .addAction(action(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play) { live.togglePause() })
+                    .addAction(action(R.drawable.ic_tt_aspect) { live.cycleScale() })
+                    .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
+                    .build(),
+            )
+        }
+        return builder.build()
+    }
+
+    /** Liste offen (Mediathek): oben Schließen, Zurück, Suche; unten Blättern. Antippen wählt, Wischen blättert. */
+    private fun browserTemplate(): Template {
+        val b = live.browser
+        val strip = ActionStrip.Builder()
+            .addAction(action(R.drawable.ic_tt_close, "Schließen") { b.close() })
+            .addAction(action(R.drawable.ic_tt_back) { b.back() })
+        if (b.inLibrary) {
+            strip.addAction(action(R.drawable.ic_tt_search) { screenManager.push(TtLibrarySearchScreen(carContext) { q -> b.search(q) }) })
+        }
+        val builder = NavigationTemplate.Builder().setActionStrip(strip.build())
+        if (carContext.carAppApiLevel >= 2) {
+            builder.setMapActionStrip(
+                ActionStrip.Builder()
+                    .addAction(action(R.drawable.ic_tt_scroll_up) { b.page(-1) })
+                    .addAction(action(R.drawable.ic_tt_scroll_down) { b.page(1) })
+                    .addAction(Action.PAN)
+                    .build(),
+            )
+            builder.setPanModeListener { }
         }
         return builder.build()
     }

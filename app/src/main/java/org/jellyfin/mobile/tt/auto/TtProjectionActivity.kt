@@ -40,12 +40,13 @@ class TtProjectionActivity : CarActivity() {
     private lateinit var live: TtLiveController
     private lateinit var gps: TtGpsMotion
     private lateinit var root: FrameLayout
-    private lateinit var controls: LinearLayout
+    private lateinit var controls: View
     private lateinit var pauseButton: ImageButton
-    private lateinit var panel: LinearLayout
-    private lateinit var panelTitle: TextView
-    private lateinit var panelButton: TextView
-    private lateinit var listView: ListView
+    private lateinit var mediaPauseButton: ImageButton
+    private lateinit var tvButtons: List<View>
+    private lateinit var mediaButtons: List<View>
+    private lateinit var prevButton: ImageButton
+    private lateinit var nextButton: ImageButton
     private lateinit var ytBar: LinearLayout
     private lateinit var searchBar: LinearLayout
     private lateinit var searchText: TtCarEditText
@@ -55,9 +56,8 @@ class TtProjectionActivity : CarActivity() {
         if (::ytBar.isInitialized) ytBar.visibility = View.GONE
     }
 
-    // Inhalt der Liste: Sender oder Senderlisten (Tuner-Tags)
-    private var channels: List<BaseItemDto> = emptyList()
-    private var tags: List<String>? = null
+    // Suche: Mediathek (true) oder YouTube
+    private var searchLibrary = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +70,7 @@ class TtProjectionActivity : CarActivity() {
         live = TtLiveController(this, "Android Auto (geteilt)")
         live.onChanged = { updatePause(); updateMode() }
         live.renderer.onTap = { toggleControls() }
+        live.browser.onSearch = { openSearch(library = true) }
         setContentView(buildViews(this))
         gps = TtGpsMotion(this) { moving, message -> live.setMoving(moving, message) }
         gps.start()
@@ -93,8 +94,8 @@ class TtProjectionActivity : CarActivity() {
             closeSearch()
         } else if (live.youtubeActive) {
             if (!live.youtube.back()) live.closeYouTube()
-        } else if (panel.visibility == View.VISIBLE) {
-            if (tags != null) showChannels() else panel.visibility = View.GONE
+        } else if (live.browser.isOpen) {
+            live.browser.back()
         } else {
             super.onBackPressed()
         }
@@ -127,7 +128,10 @@ class TtProjectionActivity : CarActivity() {
     }
 
     private fun updatePause() {
-        if (::pauseButton.isInitialized) pauseButton.setImageResource(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play)
+        if (!::pauseButton.isInitialized) return
+        val icon = if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play
+        pauseButton.setImageResource(icon)
+        mediaPauseButton.setImageResource(icon)
     }
 
     private fun button(@DrawableRes icon: Int, where: String, onClick: () -> Unit) = ImageButton(this).apply {
@@ -145,7 +149,11 @@ class TtProjectionActivity : CarActivity() {
         setOnClickListener {
             live.safe(where) {
                 onClick()
-                if (live.youtubeActive) showYtBar() else showControls()
+                when {
+                    live.youtubeActive -> showYtBar()
+                    live.browser.isOpen -> hideControls.run()
+                    else -> showControls()
+                }
             }
         }
     }
@@ -158,15 +166,25 @@ class TtProjectionActivity : CarActivity() {
         if (yt) {
             hideControls.run()
             showYtBar()
-            panel.visibility = View.GONE
+            live.browser.close()
         } else {
             ytBar.visibility = View.GONE
-            closeSearch()
+            if (!live.browser.inLibrary) closeSearch()
         }
+        // Bedienleiste: Fernsehen oder Mediathek (Film/Folge/Musik)
+        val media = live.mediaActive
+        tvButtons.forEach { it.visibility = if (media) View.GONE else View.VISIBLE }
+        mediaButtons.forEach { it.visibility = if (media) View.VISIBLE else View.GONE }
+        val audio = live.mediaIsAudio
+        prevButton.setImageResource(if (audio) R.drawable.ic_tt_prev else R.drawable.ic_tt_rewind)
+        nextButton.setImageResource(if (audio) R.drawable.ic_tt_next else R.drawable.ic_tt_forward)
+        if (live.browser.isOpen) hideControls.run()
     }
 
     /** Suche: Textfeld oben, Eingabe über die Tastatur von Android Auto (nur im Stand). */
-    private fun openSearch() {
+    private fun openSearch(library: Boolean = false) {
+        searchLibrary = library
+        searchText.hint = if (library) "Filme, Serien, Musik suchen" else "YouTube durchsuchen"
         searchBar.visibility = View.VISIBLE
         searchText.setText("")
         runCatching { a().startInput(searchText) }.onFailure { live.renderer.setMessage("Tastatur nicht verfügbar") }
@@ -181,94 +199,7 @@ class TtProjectionActivity : CarActivity() {
     private fun submitSearch() {
         val q = searchText.text?.toString().orEmpty()
         closeSearch()
-        live.youtube.search(q)
-    }
-
-    // ---------- Senderliste ----------
-
-    private fun showChannels() {
-        tags = null
-        panelButton.text = "Liste wechseln"
-        panelTitle.text = live.tv?.selectedList?.ifBlank { null } ?: "Alle Sender"
-        panel.visibility = View.VISIBLE
-        hideControls.run()
-        live.loadChannels { list ->
-            channels = list
-            adapter.notifyDataSetChanged()
-            val index = list.indexOfFirst { it.id == live.currentChannelId }
-            if (index >= 0) listView.setSelection((index - 1).coerceAtLeast(0))
-            live.loadLogos(list) { adapter.notifyDataSetChanged() }
-        }
-    }
-
-    private fun showTags() {
-        panelTitle.text = "Senderliste wählen"
-        panelButton.text = "Zurück"
-        live.loadTags { list ->
-            tags = listOf("") + list
-            adapter.notifyDataSetChanged()
-            listView.setSelection(0)
-        }
-    }
-
-    private val adapter = object : BaseAdapter() {
-        override fun getCount() = tags?.size ?: channels.size
-        override fun getItem(position: Int): Any = tags?.get(position) ?: channels[position]
-        override fun getItemId(position: Int) = position.toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val row = (convertView as? LinearLayout) ?: newRow()
-            val logo = row.getChildAt(0) as ImageView
-            val texts = row.getChildAt(1) as LinearLayout
-            val title = texts.getChildAt(0) as TextView
-            val sub = texts.getChildAt(1) as TextView
-            val t = tags
-            if (t != null) {
-                val tag = t[position]
-                logo.visibility = View.GONE
-                title.text = tag.ifBlank { "Alle Sender" }
-                val selected = tag.equals(live.tv?.selectedList.orEmpty(), ignoreCase = true)
-                sub.text = if (selected) "ausgewählt" else ""
-                sub.visibility = if (selected) View.VISIBLE else View.GONE
-            } else {
-                val c = channels[position]
-                logo.visibility = View.VISIBLE
-                logo.setImageBitmap(live.logos[c.id])
-                title.text = if (c.id == live.currentChannelId) "▶ ${TtLiveTv.label(c)}" else TtLiveTv.label(c)
-                val now = TtLiveTv.nowText(c)
-                val rest = TtLiveTv.remainingMinutes(c)?.let { min -> if (min < 60) "noch $min Min." else "noch ${min / 60}:${"%02d".format(min % 60)} Std." }
-                sub.text = listOfNotNull(now, rest).joinToString(" · ")
-                sub.visibility = if (now == null) View.GONE else View.VISIBLE
-            }
-            return row
-        }
-    }
-
-    private fun newRow() = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(64)
-        setPadding(dp(12), dp(6), dp(12), dp(6))
-        addView(ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(80), dp(48)).apply { marginEnd = dp(12) })
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text(18f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) })
-                addView(text(14f, Color.rgb(0xD1, 0xD5, 0xDB)))
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-    }
-
-    private fun onRowClick(position: Int) {
-        val t = tags
-        if (t != null) {
-            live.tv?.selectedList = t[position]
-            live.listChanged { showChannels() }
-        } else {
-            live.play(channels[position])
-            panel.visibility = View.GONE
-        }
+        if (searchLibrary) live.browser.search(q) else live.youtube.search(q)
     }
 
     // ---------- Aufbau ----------
@@ -295,56 +226,41 @@ class TtProjectionActivity : CarActivity() {
         root.getChildAt(0).setOnClickListener { live.renderer.onTap() }
 
         pauseButton = button(R.drawable.ic_tt_pause, "Pause") { live.togglePause() }
-        controls = LinearLayout(context).apply {
+        mediaPauseButton = button(R.drawable.ic_tt_pause, "Pause") { live.togglePause() }
+        prevButton = button(R.drawable.ic_tt_rewind, "Zurück") { if (live.mediaIsAudio) live.skipMedia(-1) else live.seek(-TtLiveController.BACK_MS) }
+        nextButton = button(R.drawable.ic_tt_forward, "Vor") { if (live.mediaIsAudio) live.skipMedia(1) else live.seek(TtLiveController.FORWARD_MS) }
+        tvButtons = listOf(
+            button(R.drawable.ic_tt_list, "Senderliste") { live.browser.showChannels() },
+            button(R.drawable.ic_tt_down, "Kanal −") { live.zap(-1) },
+            button(R.drawable.ic_tt_up, "Kanal +") { live.zap(1) },
+            button(R.drawable.ic_tt_history, "Letzter Sender") { live.previous() },
+            pauseButton,
+        )
+        mediaButtons = listOf(
+            prevButton,
+            mediaPauseButton,
+            nextButton,
+            button(R.drawable.ic_tt_tv, "Live-TV") { live.backToTv() },
+        )
+        val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            val size = dp(56)
-            fun add(v: View) = addView(v, LinearLayout.LayoutParams(size, size).apply { setMargins(dp(6), 0, dp(6), 0) })
-            add(button(R.drawable.ic_tt_list, "Senderliste") { showChannels() })
-            add(button(R.drawable.ic_tt_down, "Kanal −") { live.zap(-1) })
-            add(button(R.drawable.ic_tt_up, "Kanal +") { live.zap(1) })
-            add(button(R.drawable.ic_tt_history, "Letzter Sender") { live.previous() })
-            add(pauseButton)
+            val size = dp(54)
+            fun add(v: View) = addView(v, LinearLayout.LayoutParams(size, size).apply { setMargins(dp(5), 0, dp(5), 0) })
+            tvButtons.forEach(::add)
+            mediaButtons.forEach(::add)
+            add(button(R.drawable.ic_tt_library, "Mediathek") { live.browser.showLibrary() })
             add(button(R.drawable.ic_tt_youtube, "YouTube") { live.openYouTube() })
             add(button(R.drawable.ic_tt_aspect, "Bildformat") { live.cycleScale() })
+        }
+        mediaButtons.forEach { it.visibility = View.GONE }
+        // schmaler geteilter Bildschirm: Leiste lässt sich seitlich schieben
+        controls = android.widget.HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
             visibility = View.GONE
         }
         root.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
-
-        panelTitle = text(20f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) }
-        panelButton = text(16f, Color.WHITE).apply {
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.argb(0x99, 0xF9, 0x73, 0x16)) }
-            setOnClickListener { live.safe("Liste wechseln") { if (tags == null) showTags() else showChannels() } }
-        }
-        val close = text(22f, Color.WHITE).apply {
-            text = "✕"
-            setPadding(dp(14), dp(4), dp(14), dp(4))
-            setOnClickListener { panel.visibility = View.GONE }
-        }
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(8), dp(12), dp(8))
-            addView(close)
-            addView(panelTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(panelButton)
-        }
-        listView = ListView(context).apply {
-            adapter = this@TtProjectionActivity.adapter
-            divider = GradientDrawable().apply { setColor(Color.argb(0x22, 0xFF, 0xFF, 0xFF)) }
-            dividerHeight = dp(1)
-            setOnItemClickListener { _, _, position, _ -> live.safe("Sender wählen") { onRowClick(position) } }
-        }
-        panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(0xF2, 0x0B, 0x12, 0x20))
-            addView(header)
-            addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            visibility = View.GONE
-            isClickable = true
-        }
-        root.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         // YouTube: kleine Leiste am linken Rand (die Seite selbst wird direkt per Touch bedient)
         ytBar = LinearLayout(context).apply {
@@ -353,7 +269,7 @@ class TtProjectionActivity : CarActivity() {
             val size = dp(48)
             fun add(v: View) = addView(v, LinearLayout.LayoutParams(size, size).apply { setMargins(0, dp(5), 0, dp(5)) })
             add(button(R.drawable.ic_tt_tv, "Live-TV") { live.closeYouTube() })
-            add(button(R.drawable.ic_tt_search, "Suche") { openSearch() })
+            add(button(R.drawable.ic_tt_search, "Suche") { openSearch(library = false) })
             add(button(R.drawable.ic_tt_back, "Zurück") { if (!live.youtube.back()) live.youtube.home() })
             add(button(R.drawable.ic_tt_pause, "Pause") { live.togglePause() })
             visibility = View.GONE
@@ -378,6 +294,7 @@ class TtProjectionActivity : CarActivity() {
             visibility = View.GONE
         }
         root.addView(searchBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(70), dp(10), dp(16), 0) })
+        updateMode()
         return root
     }
 
