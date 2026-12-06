@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +97,8 @@ private val BANNER_BOTTOM = 20.dp
 /**
  * Halbtransparente Senderleiste links über dem laufenden Live-TV-Bild (Tuner-Tags-Variante).
  *
- * Zurück beim Fernsehen öffnet sie, ▲▼ wählt, OK schaltet um und blendet aus, ▶ blendet ohne Umschalten aus,
+ * Zurück beim Fernsehen öffnet sie, ▲▼ wählt, OK schaltet um und blendet aus, ◀ blendet ohne Umschalten aus,
+ * ▶ zeigt rechts daneben den EPG des markierten Senders (laufende und nächste Sendungen; ◀/Zurück wieder zur Liste),
  * ein zweites Zurück beendet die Wiedergabe (zur Kanalansicht).
  */
 class LiveChannelPanel(
@@ -120,6 +123,10 @@ class LiveChannelPanel(
 	private var loadedAt = 0L
 
 	val isVisible: Boolean get() = visible
+
+	// Zurück wurde gerade von der Leiste ausgewertet (kommt unter neuerem Android zusätzlich beim Player an)
+	private var backHandledAt = 0L
+	val backJustHandled: Boolean get() = android.os.SystemClock.uptimeMillis() - backHandledAt < 700
 	val isBannerVisible: Boolean get() = bannerVisible
 
 	private val view = ComposeView(context).apply {
@@ -154,6 +161,7 @@ class LiveChannelPanel(
 					onPick = { id -> hide(); onPick(id) },
 					onExit = { hide(); onExit() },
 					onClose = { hide() },
+					onBackHandled = { backHandledAt = android.os.SystemClock.uptimeMillis() },
 				)
 			}
 		}
@@ -295,6 +303,7 @@ private fun Panel(
 	onPick: (UUID) -> Unit,
 	onExit: () -> Unit,
 	onClose: () -> Unit,
+	onBackHandled: () -> Unit,
 ) {
 	val api = koinInject<ApiClient>()
 	val channels = data.channels
@@ -307,6 +316,37 @@ private fun Panel(
 	val requesters = remember(channels) { List(channels?.size ?: 0) { FocusRequester() } }
 	var focusedIndex by remember { mutableStateOf(-1) }
 	val pageScope = rememberCoroutineScope()
+	// EPG rechts neben der Liste (▶): Sender, seine Sendungen, Fokus
+	var epgChannel by remember { mutableStateOf<BaseItemDto?>(null) }
+	var epgPrograms by remember { mutableStateOf<List<BaseItemDto>?>(null) }
+	val epgFocus = remember { FocusRequester() }
+
+	fun closeEpg() {
+		epgChannel = null
+		epgPrograms = null
+		val i = focusedIndex
+		pageScope.launch {
+			repeat(10) {
+				withFrameNanos { }
+				val r = runCatching { if (i in requesters.indices) requesters[i].requestFocus() else focus.requestFocus() }
+				if (r.isSuccess && r.getOrNull() != false) return@launch
+			}
+		}
+	}
+
+	fun openEpg() {
+		val c = channels?.getOrNull(focusedIndex) ?: return
+		epgChannel = c
+		epgPrograms = null
+		pageScope.launch {
+			epgPrograms = loadEpg(api, c.id)
+			repeat(20) {
+				withFrameNanos { }
+				val r = runCatching { epgFocus.requestFocus() }
+				if (r.isSuccess && r.getOrNull() != false) return@launch
+			}
+		}
+	}
 
 	// zum laufenden Sender springen und ihm den Fokus geben (sobald die Liste da ist)
 	LaunchedEffect(openCount, channels != null, focusTick) {
@@ -332,25 +372,41 @@ private fun Panel(
 
 	val start = channels?.indexOfFirst { it.id == current }?.coerceAtLeast(0) ?: 0
 
+	BoxWithConstraints(Modifier.fillMaxSize()) {
+	// Platz für den EPG: rechts neben der Liste, höchstens 560 dp
+	val epgWidth = min(560.dp, maxWidth - 620.dp).coerceAtLeast(300.dp)
+	val epgOpen = epgChannel != null
 	Box(
 		Modifier
 			.fillMaxHeight()
-			.width(600.dp)
-			.background(Brush.horizontalGradient(listOf(Color(0xD9000000), Color(0xA6000000), Color(0x00000000))))
+			.width(if (epgOpen) 600.dp + epgWidth else 600.dp)
+			.background(
+				if (epgOpen) Brush.horizontalGradient(listOf(Color(0xE6000000), Color(0xD9000000), Color(0xB3000000)))
+				else Brush.horizontalGradient(listOf(Color(0xD9000000), Color(0xA6000000), Color(0x00000000)))
+			)
 			.onPreviewKeyEvent { e ->
 				lastKey = System.currentTimeMillis()
 				val code = e.nativeKeyEvent.keyCode
 				when {
 					code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_ESCAPE -> {
-						// zweites Zurück: Wiedergabe beenden (Taste beim Drücken auswerten, Loslassen schlucken)
-						if (e.type == KeyEventType.KeyDown) onExit()
+						// im EPG: zurück zur Liste; sonst zweites Zurück = Wiedergabe beenden
+						// (Taste beim Drücken auswerten, Loslassen schlucken)
+						if (e.type == KeyEventType.KeyDown) { onBackHandled(); if (epgChannel != null) closeEpg() else onExit() }
 						true
 					}
 					code == KeyEvent.KEYCODE_DPAD_RIGHT -> {
-						if (e.type == KeyEventType.KeyDown) onClose()
+						// ▶: EPG des markierten Senders
+						if (e.type == KeyEventType.KeyDown && epgChannel == null) openEpg()
 						true
 					}
-					code == KeyEvent.KEYCODE_DPAD_LEFT -> true
+					code == KeyEvent.KEYCODE_DPAD_LEFT -> {
+						// ◀: EPG zu bzw. Leiste schließen
+						if (e.type == KeyEventType.KeyDown) { if (epgChannel != null) closeEpg() else onClose() }
+						true
+					}
+					// im EPG blättert Kanal +/- nicht in der Senderliste
+					epgChannel != null && (code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_CHANNEL_DOWN ||
+						code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_PAGE_DOWN) -> true
 					// Kanal +/- (bzw. Bild auf/ab): seitenweise blättern; Kanal + = Richtung höhere Nummern
 					code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_CHANNEL_DOWN ||
 						code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_PAGE_DOWN -> {
@@ -410,6 +466,112 @@ private fun Panel(
 							.padding(horizontal = 8.dp, vertical = 6.dp)
 					) {
 						Zeile(api, c, next[c.id])
+					}
+				}
+			}
+		}
+		val ec = epgChannel
+		if (ec != null) {
+			Epg(
+				api = api,
+				channel = ec,
+				programs = epgPrograms,
+				focus = epgFocus,
+				onPlay = { onPick(ec.id) },
+				modifier = Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight(),
+			)
+		}
+	}
+	}
+}
+
+/** Sendungen eines Senders ab jetzt (laufende zuerst), mit Beschreibung. */
+private suspend fun loadEpg(api: ApiClient, channel: UUID): List<BaseItemDto> = withContext(Dispatchers.IO) {
+	runCatching {
+		val now = LocalDateTime.now()
+		api.liveTvApi.getPrograms(
+			GetProgramsDto(
+				channelIds = listOf(channel),
+				minEndDate = now,
+				maxStartDate = now.plusHours(24),
+				sortBy = listOf(ItemSortBy.START_DATE),
+				limit = 30,
+				fields = listOf(ItemFields.OVERVIEW),
+				enableImages = false,
+				enableTotalRecordCount = false,
+			)
+		).content.items
+	}.getOrDefault(emptyList())
+}
+
+/** EPG rechts neben der Senderliste: Sender oben, darunter laufende und nächste Sendungen; die markierte zeigt ihre Beschreibung. */
+@Composable
+private fun Epg(
+	api: ApiClient,
+	channel: BaseItemDto,
+	programs: List<BaseItemDto>?,
+	focus: FocusRequester,
+	onPlay: () -> Unit,
+	modifier: Modifier,
+) {
+	Column(modifier.padding(top = 28.dp, bottom = 20.dp, end = 28.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			val tag = channel.imageTags?.get(ImageType.PRIMARY)
+			if (tag != null) {
+				Box(Modifier.size(width = 50.dp, height = 30.dp)) {
+					AsyncImage(
+						url = api.imageApi.getItemImageUrl(itemId = channel.id, imageType = ImageType.PRIMARY, tag = tag, maxHeight = 80),
+						aspectRatio = 5f / 3f,
+						modifier = Modifier.fillMaxSize(),
+					)
+				}
+				Spacer(Modifier.width(10.dp))
+			}
+			Text(listOfNotNull(channel.channelNumber, channel.name).joinToString("  "), fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+		Text(stringResource(R.string.tt_live_epg_hint), fontSize = 13.sp, color = Color(0xFFBFC5CE))
+		Spacer(Modifier.height(10.dp))
+		when {
+			programs == null -> Text("…", fontSize = 16.sp, color = Color(0xFFBFC5CE))
+			programs.isEmpty() -> Text(stringResource(R.string.tt_live_epg_empty), fontSize = 16.sp, color = Color(0xFFBFC5CE))
+			else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+				itemsIndexed(programs, key = { _, p -> p.id }) { index, p ->
+					var focused by remember { mutableStateOf(false) }
+					val now = LocalDateTime.now()
+					val running = p.startDate?.isAfter(now) == false
+					Column(
+						Modifier
+							.fillMaxWidth()
+							.then(if (index == 0) Modifier.focusRequester(focus) else Modifier)
+							.onFocusChanged { focused = it.isFocused }
+							.background(if (focused) Color(0x99F97316) else if (running) Color(0x40FFFFFF) else Color.Transparent, RoundedCornerShape(8.dp))
+							.border(if (focused) 2.dp else 0.dp, if (focused) Akzent else Color.Transparent, RoundedCornerShape(8.dp))
+							.onPreviewKeyEvent { e ->
+								val code = e.nativeKeyEvent.keyCode
+								if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+									// laufende Sendung: umschalten; spätere: nichts
+									if (e.type == KeyEventType.KeyUp && running) onPlay()
+									true
+								} else false
+							}
+							.focusable()
+							.padding(horizontal = 10.dp, vertical = 6.dp)
+					) {
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							val zeit = listOfNotNull(p.startDate?.format(uhr), p.endDate?.format(uhr)).joinToString("–")
+							Text(zeit, fontSize = 15.sp, color = if (running) Akzent else Color(0xFFD1D5DB), fontWeight = FontWeight.Bold)
+							Spacer(Modifier.width(12.dp))
+							Text(p.name.orEmpty(), fontSize = 16.sp, color = Color.White, fontWeight = if (running) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+						}
+						if (running) {
+							Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
+								Box(Modifier.fillMaxWidth(anteil(p.startDate, p.endDate)).height(3.dp).background(Akzent, RoundedCornerShape(2.dp)))
+							}
+						}
+						val info = listOfNotNull(p.episodeTitle?.takeIf { it != p.name }, p.overview).joinToString(" – ")
+						if (focused && info.isNotBlank()) {
+							Text(info, fontSize = 13.sp, color = Color(0xFFE5E7EB), maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+						}
 					}
 				}
 			}
