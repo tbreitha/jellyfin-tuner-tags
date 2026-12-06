@@ -68,6 +68,8 @@ class TtSurfaceRenderer(
     private var listName: String = ""
     // Ladebild beim Umschalten (Logo + Name, bis das erste Bild da ist)
     private var loadingName: String? = null
+    // YouTube statt Live-TV (null = Live-TV)
+    private var youtube: TtYouTube? = null
 
     private val clockFormat = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
     private val clockTick = object : Runnable {
@@ -144,6 +146,20 @@ class TtSurfaceRenderer(
         player.setVideoTextureView(v.texture)
         player.addListener(videoListener)
         player.videoSize.let { videoListener.onVideoSizeChanged(it) }
+        youtube?.attach(v.root.context, v.youtube)
+        applyState()
+    }
+
+    /** YouTube anzeigen ([yt]) bzw. zurück zum Live-TV-Bild (null). */
+    fun setYouTube(yt: TtYouTube?) {
+        if (yt === youtube) return
+        youtube?.detach()
+        youtube = yt
+        views?.let { v -> yt?.attach(v.root.context, v.youtube) }
+        if (yt != null) {
+            loadingName = null
+            hideInfo.run()
+        }
         applyState()
     }
 
@@ -180,12 +196,22 @@ class TtSurfaceRenderer(
         val margins = intArrayOf(area.left, area.top, (surfaceWidth - area.right).coerceAtLeast(0), (surfaceHeight - area.bottom).coerceAtLeast(0))
         (v.aspect.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0], margins[1], margins[2], margins[3]) }
         v.aspect.requestLayout()
+        // YouTube ebenfalls nur im freien Bereich (nicht unter den Knöpfen von Android Auto)
+        (v.youtube.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0], margins[1], margins[2], margins[3]) }
+        v.youtube.requestLayout()
         val gap = (16 * v.root.resources.displayMetrics.density).toInt()
         (v.info.layoutParams as FrameLayout.LayoutParams).apply { setMargins(margins[0] + gap, 0, margins[2] + gap, margins[3] + gap) }
         v.info.requestLayout()
     }
 
-    override fun onClick(x: Float, y: Float) = onTap()
+    override fun onClick(x: Float, y: Float) {
+        val yt = youtube
+        if (yt != null) yt.tap(x, y) else onTap()
+    }
+
+    override fun onScroll(distanceX: Float, distanceY: Float) {
+        youtube?.scroll(distanceY.toInt())
+    }
 
     override fun onFling(velocityX: Float, velocityY: Float) {
         if (abs(velocityY) > abs(velocityX) && abs(velocityY) > MIN_FLING) onSwipe(if (velocityY < 0) 1 else -1)
@@ -197,6 +223,7 @@ class TtSurfaceRenderer(
     }
 
     private fun releaseDisplay() {
+        youtube?.detach()
         views?.let {
             player.clearVideoTextureView(it.texture)
             (it.root.parent as? ViewGroup)?.removeView(it.root)
@@ -261,7 +288,10 @@ class TtSurfaceRenderer(
 
     private fun applyState() {
         val v = views ?: return
-        v.aspect.visibility = if (videoHidden) View.INVISIBLE else View.VISIBLE
+        v.aspect.visibility = if (videoHidden || youtube != null) View.INVISIBLE else View.VISIBLE
+        v.youtube.visibility = if (youtube != null) View.VISIBLE else View.GONE
+        // während der Fahrt: YouTube abdecken (Ton läuft weiter)
+        v.cover.visibility = if (videoHidden && youtube != null) View.VISIBLE else View.GONE
         v.message.text = message
         v.message.visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
         v.loading.visibility = if (loadingName != null) View.VISIBLE else View.GONE
@@ -272,7 +302,7 @@ class TtSurfaceRenderer(
         v.list.text = listName.ifBlank { "Alle Sender" }
         v.clock.text = java.time.LocalTime.now().format(clockFormat)
         val (c, n) = info ?: run { v.info.visibility = View.GONE; return }
-        v.info.visibility = if (infoVisible) View.VISIBLE else View.GONE
+        v.info.visibility = if (infoVisible && youtube == null) View.VISIBLE else View.GONE
         v.name.text = SpannableStringBuilder().apply {
             c.channelNumber?.let {
                 append(it, ForegroundColorSpan(ACCENT), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -332,6 +362,8 @@ class TtSurfaceRenderer(
         val clock: TextView,
         val side: LinearLayout,
         val divider: View,
+        val youtube: FrameLayout,
+        val cover: View,
         val loading: LinearLayout,
         val loadingLogo: ImageView,
         val loadingName: TextView,
@@ -353,6 +385,10 @@ class TtSurfaceRenderer(
             addView(texture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         root.addView(aspect, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        val youtube = FrameLayout(context).apply { visibility = View.GONE }
+        root.addView(youtube, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val cover = View(context).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE; isClickable = true }
+        root.addView(cover, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val logo = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         val name = text(20f, Color.WHITE)
@@ -437,8 +473,8 @@ class TtSurfaceRenderer(
                 LinearLayout.LayoutParams(dp(36), dp(36)).apply { topMargin = dp(16) })
             visibility = View.GONE
         }
-        root.addView(loading, 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, side, divider, loading, loadingLogo, loadingName)
+        root.addView(loading, 3, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return Views(root, aspect, texture, info, logo, name, now, barRow, bar, rest, next, message, list, clock, side, divider, youtube, cover, loading, loadingLogo, loadingName)
     }
 
     private companion object {

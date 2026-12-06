@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import androidx.annotation.DrawableRes
+import android.view.inputmethod.EditorInfo
 import com.google.android.apps.auto.sdk.CarActivity
 import com.google.android.apps.auto.sdk.CarActivityService
 import org.jellyfin.mobile.R
@@ -45,6 +46,9 @@ class TtProjectionActivity : CarActivity() {
     private lateinit var panelTitle: TextView
     private lateinit var panelButton: TextView
     private lateinit var listView: ListView
+    private lateinit var ytBar: LinearLayout
+    private lateinit var searchBar: LinearLayout
+    private lateinit var searchText: TtCarEditText
     private val handler = Handler(Looper.getMainLooper())
     private val hideControls = Runnable { controls.visibility = View.GONE }
 
@@ -61,7 +65,7 @@ class TtProjectionActivity : CarActivity() {
             carUiController.menuController.hideMenuButton()
         }
         live = TtLiveController(this, "Android Auto (geteilt)")
-        live.onChanged = { updatePause() }
+        live.onChanged = { updatePause(); updateMode() }
         live.renderer.onTap = { toggleControls() }
         setContentView(buildViews(this))
         gps = TtGpsMotion(this) { moving, message -> live.setMoving(moving, message) }
@@ -82,7 +86,11 @@ class TtProjectionActivity : CarActivity() {
     }
 
     override fun onBackPressed() {
-        if (panel.visibility == View.VISIBLE) {
+        if (searchBar.visibility == View.VISIBLE) {
+            closeSearch()
+        } else if (live.youtubeActive) {
+            if (!live.youtube.back()) live.closeYouTube()
+        } else if (panel.visibility == View.VISIBLE) {
             if (tags != null) showChannels() else panel.visibility = View.GONE
         } else {
             super.onBackPressed()
@@ -113,6 +121,7 @@ class TtProjectionActivity : CarActivity() {
     }
 
     private fun button(@DrawableRes icon: Int, where: String, onClick: () -> Unit) = ImageButton(this).apply {
+        tag = where
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -126,9 +135,42 @@ class TtProjectionActivity : CarActivity() {
         setOnClickListener {
             live.safe(where) {
                 onClick()
-                showControls()
+                if (!live.youtubeActive) showControls()
             }
         }
+    }
+
+    // ---------- YouTube ----------
+
+    private fun updateMode() {
+        if (!::ytBar.isInitialized) return
+        val yt = live.youtubeActive
+        ytBar.visibility = if (yt) View.VISIBLE else View.GONE
+        if (yt) {
+            hideControls.run()
+            panel.visibility = View.GONE
+        } else {
+            closeSearch()
+        }
+    }
+
+    /** Suche: Textfeld oben, Eingabe über die Tastatur von Android Auto (nur im Stand). */
+    private fun openSearch() {
+        searchBar.visibility = View.VISIBLE
+        searchText.setText("")
+        runCatching { a().startInput(searchText) }.onFailure { live.renderer.setMessage("Tastatur nicht verfügbar") }
+    }
+
+    private fun closeSearch() {
+        if (!::searchBar.isInitialized || searchBar.visibility != View.VISIBLE) return
+        runCatching { a().stopInput() }
+        searchBar.visibility = View.GONE
+    }
+
+    private fun submitSearch() {
+        val q = searchText.text?.toString().orEmpty()
+        closeSearch()
+        live.youtube.search(q)
     }
 
     // ---------- Senderliste ----------
@@ -246,6 +288,7 @@ class TtProjectionActivity : CarActivity() {
             add(button(R.drawable.ic_tt_up, "Kanal +") { live.zap(1) })
             add(button(R.drawable.ic_tt_history, "Letzter Sender") { live.previous() })
             add(pauseButton)
+            add(button(R.drawable.ic_tt_youtube, "YouTube") { live.openYouTube() })
             visibility = View.GONE
         }
         root.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
@@ -284,10 +327,63 @@ class TtProjectionActivity : CarActivity() {
             isClickable = true
         }
         root.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // YouTube: kleine Leiste am linken Rand (die Seite selbst wird direkt per Touch bedient)
+        ytBar = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            val size = dp(48)
+            fun add(v: View) = addView(v, LinearLayout.LayoutParams(size, size).apply { setMargins(0, dp(5), 0, dp(5)) })
+            add(button(R.drawable.ic_tt_tv, "Live-TV") { live.closeYouTube() })
+            add(button(R.drawable.ic_tt_search, "Suche") { openSearch() })
+            add(button(R.drawable.ic_tt_back, "Zurück") { if (!live.youtube.back()) live.youtube.home() })
+            add(button(R.drawable.ic_tt_pause, "Pause") { live.togglePause() })
+            visibility = View.GONE
+        }
+        root.addView(ytBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(6) })
+
+        searchText = TtCarEditText(context).apply {
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(0x9C, 0xA3, 0xAF))
+            hint = "YouTube durchsuchen"
+            setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            onSubmit = { submitSearch() }
+        }
+        searchBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(Color.argb(0xF2, 0x0B, 0x12, 0x20)) }
+            addView(searchText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(button(R.drawable.ic_tt_search, "Suchen") { submitSearch() }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            visibility = View.GONE
+        }
+        root.addView(searchBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(70), dp(10), dp(16), 0) })
         return root
     }
 
     private companion object {
         const val CONTROLS_MS = 6_000L
+    }
+}
+
+/** Textfeld, in das die Tastatur von Android Auto schreibt (altes Projektions-SDK). */
+class TtCarEditText(context: Context) :
+    android.support.car.input.CarRestrictedEditText(context, null),
+    com.google.android.gms.car.input.CarEditable {
+    var onSubmit: () -> Unit = {}
+
+    override fun setCarEditableListener(listener: com.google.android.gms.car.input.CarEditableListener?) {
+        super.setCarEditableListener(
+            android.support.car.input.CarEditableListener { a, b, c, d -> listener?.onUpdateSelection(a, b, c, d) },
+        )
+    }
+
+    override fun onEditorAction(actionCode: Int) {
+        when (actionCode) {
+            EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_SEND -> onSubmit()
+            else -> super.onEditorAction(actionCode)
+        }
     }
 }

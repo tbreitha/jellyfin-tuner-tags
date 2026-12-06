@@ -289,6 +289,25 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        pref(PREF_TT_YOUTUBE_LOGIN) {
+            title = "YouTube-Anmeldung"
+            summary = "Einmal mit dem Google-Konto anmelden – dann sind YouTube-Abos, Verlauf und Premium auch im Auto da."
+            onClick {
+                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java))
+                false
+            }
+        }
+        pref(PREF_TT_YOUTUBE_LOGOUT) {
+            title = "YouTube abmelden"
+            summary = "Google-Anmeldung aus der App entfernen."
+            onClick {
+                startActivity(
+                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
+                )
+                false
+            }
+        }
         autoLocationPreference = pref(PREF_TT_AUTO_LOCATION) {
             title = "Standort für den geteilten Bildschirm"
             summary = autoLocationSummary()
@@ -344,5 +363,7 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_CATEGORY_DOWNLOADS = "pref_category_downloads"
         const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
         const val PREF_TT_AUTO_LOCATION = "pref_tt_auto_location"
+        const val PREF_TT_YOUTUBE_LOGIN = "pref_tt_youtube_login"
+        const val PREF_TT_YOUTUBE_LOGOUT = "pref_tt_youtube_logout"
     }
 }

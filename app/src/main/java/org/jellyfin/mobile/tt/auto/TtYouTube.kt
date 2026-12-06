@@ -1,0 +1,175 @@
+package org.jellyfin.mobile.tt.auto
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.net.Uri
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+
+/**
+ * Tuner-Tags: YouTube im Auto – die normale mobile YouTube-Webseite (m.youtube.com) in einer WebView, angemeldet
+ * mit dem Google-Konto aus der App (Anmeldung am Handy, Cookies gelten app-weit; mit Premium ohne Werbung).
+ * Kein Herunterladen, kein Nachbau: es ist die offizielle Seite. Bild nur im Stand (Abdeckung macht der Renderer).
+ */
+class TtYouTube {
+    private var webView: WebView? = null
+    private var fullscreen: View? = null
+    private var container: FrameLayout? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+
+    /** Zuletzt geöffnete Seite (Fläche kann neu erzeugt werden). */
+    var lastUrl: String = HOME
+        private set
+
+    /** WebView in [parent] erzeugen und die zuletzt offene Seite laden. */
+    fun attach(context: Context, parent: FrameLayout) {
+        detach()
+        container = parent
+        val wv = create(context)
+        webView = wv
+        parent.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        wv.loadUrl(lastUrl)
+    }
+
+    /** WebView freigeben (Seite wird gemerkt). */
+    fun detach() {
+        webView?.let { wv ->
+            wv.url?.let { lastUrl = it }
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.stopLoading()
+            wv.destroy()
+        }
+        exitFullscreen()
+        webView = null
+        container = null
+    }
+
+    fun search(query: String) {
+        if (query.isBlank()) return
+        load("https://m.youtube.com/results?search_query=" + Uri.encode(query.trim()))
+    }
+
+    fun home() = load(HOME)
+
+    fun load(url: String) {
+        lastUrl = url
+        webView?.loadUrl(url)
+    }
+
+    /** Seite zurück; false = es gibt keine vorige Seite. */
+    fun back(): Boolean {
+        if (fullscreen != null) {
+            exitFullscreen()
+            return true
+        }
+        val wv = webView ?: return false
+        if (!wv.canGoBack()) return false
+        wv.goBack()
+        return true
+    }
+
+    fun togglePlay() = js("var v=document.querySelector('video'); if(v){ if(v.paused) v.play(); else v.pause(); }")
+
+    fun pause() = js("var v=document.querySelector('video'); if(v) v.pause();")
+
+    /** Blättern (Pixel der Fläche, + = nach unten). */
+    fun scroll(dy: Int) {
+        val wv = webView ?: return
+        wv.evaluateJavascript("window.scrollBy({top: ${(dy / wv.resources.displayMetrics.density).toInt()}, behavior: 'smooth'});", null)
+    }
+
+    /** Antippen an Flächen-Koordinaten (Vollbild-Variante: Android Auto meldet nur Tipp-Positionen). */
+    fun tap(x: Float, y: Float) {
+        val target = fullscreen ?: webView ?: return
+        val loc = IntArray(2)
+        target.getLocationInWindow(loc)
+        val lx = x - loc[0]
+        val ly = y - loc[1]
+        val t = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, lx, ly, 0)
+        val up = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, lx, ly, 0)
+        target.dispatchTouchEvent(down)
+        target.dispatchTouchEvent(up)
+        down.recycle()
+        up.recycle()
+    }
+
+    private fun js(code: String) {
+        webView?.evaluateJavascript(code, null)
+    }
+
+    private fun exitFullscreen() {
+        fullscreen?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        fullscreen = null
+        fullscreenCallback?.onCustomViewHidden()
+        fullscreenCallback = null
+        webView?.visibility = View.VISIBLE
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create(context: Context): WebView = WebView(context).apply {
+        setBackgroundColor(Color.BLACK)
+        configure(this)
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                // nur YouTube/Google im Fenster; Fremdlinks (z. B. Werbung, App-Store) nicht öffnen
+                val host = request.url.host.orEmpty()
+                return !(host.endsWith("youtube.com") || host.endsWith("google.com") || host.endsWith("youtu.be") ||
+                    host.endsWith("gstatic.com") || host.endsWith("googleusercontent.com") || host.endsWith("google.de"))
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                lastUrl = url
+            }
+        }
+        webChromeClient = object : WebChromeClient() {
+            // Vollbild-Knopf im Video: Video über die ganze Fläche
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                val parent = container ?: return callback.onCustomViewHidden()
+                exitFullscreen()
+                fullscreen = view
+                fullscreenCallback = callback
+                parent.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                this@apply.visibility = View.INVISIBLE
+            }
+
+            override fun onHideCustomView() = exitFullscreen()
+        }
+    }
+
+    companion object {
+        const val HOME = "https://m.youtube.com"
+        const val LOGIN = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F"
+
+        /** Gemeinsame Einstellungen (auch für die Anmeldung am Handy). */
+        @SuppressLint("SetJavaScriptEnabled")
+        fun configure(wv: WebView) {
+            wv.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                // wie Chrome melden: Google lässt die Anmeldung in eingebetteten Browsern („wv“) sonst nicht zu
+                userAgentString = chromeUserAgent(WebSettings.getDefaultUserAgent(wv.context))
+            }
+            CookieManager.getInstance().apply {
+                setAcceptCookie(true)
+                setAcceptThirdPartyCookies(wv, true)
+            }
+        }
+
+        fun chromeUserAgent(default: String): String =
+            default.replace("; wv)", ")").replace(Regex(" Version/\\d+(\\.\\d+)*"), "")
+    }
+}

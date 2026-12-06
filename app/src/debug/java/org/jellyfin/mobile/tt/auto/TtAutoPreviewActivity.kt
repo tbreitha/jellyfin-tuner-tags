@@ -25,6 +25,7 @@ class TtAutoPreviewActivity : ComponentActivity() {
     private lateinit var autoPlayer: TtAutoPlayer
     private lateinit var renderer: TtSurfaceRenderer
     private var tv: TtLiveTv? = null
+    private var driving = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,6 +33,11 @@ class TtAutoPreviewActivity : ComponentActivity() {
         renderer = TtSurfaceRenderer(this, autoPlayer.player)
         val view = SurfaceView(this)
         setContentView(view)
+        // Tippen wie Android Auto weitergeben (nur Position beim Loslassen)
+        view.setOnTouchListener { _, e ->
+            if (e.action == android.view.MotionEvent.ACTION_UP) renderer.onClick(e.x, e.y)
+            true
+        }
         view.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -74,7 +80,20 @@ class TtAutoPreviewActivity : ComponentActivity() {
         lifecycleScope.launch { autoPlayer.play(c, t.bitrate).onFailure { android.util.Log.e("TtVorschau", "play", it); renderer.setMessage("Fehler: $it ${it.cause}") } }
     }
 
+    private val youtube = TtYouTube()
+    private var ytOn = false
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // YouTube wie im Auto: y = an/aus, t = Tipp in die Mitte, j/k = blättern, f = Suche "tagesschau", d = Fahrt-Abdeckung
+        when (keyCode) {
+            KeyEvent.KEYCODE_Y -> { ytOn = !ytOn; if (ytOn) { autoPlayer.stop(); renderer.setMessage(null) }; renderer.setYouTube(if (ytOn) youtube else null); return true }
+            KeyEvent.KEYCODE_T -> { val d = window.decorView; renderer.onClick(d.width / 2f, d.height / 3f); return true }
+            KeyEvent.KEYCODE_J -> { renderer.onScroll(0f, 600f); return true }
+            KeyEvent.KEYCODE_K -> { renderer.onScroll(0f, -600f); return true }
+            KeyEvent.KEYCODE_F -> { youtube.search("tagesschau"); return true }
+            KeyEvent.KEYCODE_L -> { youtube.load(TtYouTube.LOGIN); return true }
+            KeyEvent.KEYCODE_D -> { driving = !driving; renderer.setVideoHidden(driving); renderer.setMessage(if (driving) "Fahrt" else null); return true }
+        }
         val t = tv ?: return super.onKeyDown(keyCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> t.neighbour(autoPlayer.current?.id, 1)?.let(::play)

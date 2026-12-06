@@ -94,6 +94,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
             .setOnClickListener { safe(title ?: "Knopf") { onClick() } }.build()
 
     override fun onGetTemplate(): Template {
+        if (live.youtubeActive) return youtubeTemplate()
         val strip = ActionStrip.Builder()
             .addAction(action(R.drawable.ic_tt_list, "Sender") { screenManager.push(TtChannelListScreen(carContext, this)) })
             .addAction(action(R.drawable.ic_tt_down) { live.zap(-1) })
@@ -106,13 +107,37 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
                 ActionStrip.Builder()
                     .addAction(action(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play) { live.togglePause() })
                     .addAction(action(R.drawable.ic_tt_info) { live.toggleInfo() })
+                    .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
                     .build(),
             )
         }
         return builder.build()
     }
 
+    /** YouTube: oben TV, Suche, Blättern; unten Pause, Seite zurück, Verschieben (Wischen = Blättern). */
+    private fun youtubeTemplate(): Template {
+        val strip = ActionStrip.Builder()
+            .addAction(action(R.drawable.ic_tt_tv, "TV") { live.closeYouTube() })
+            .addAction(action(R.drawable.ic_tt_search) { screenManager.push(TtYouTubeSearchScreen(carContext) { q -> live.youtube.search(q) }) })
+            .addAction(action(R.drawable.ic_tt_scroll_up) { live.youtube.scroll(-SCROLL_PX) })
+            .addAction(action(R.drawable.ic_tt_scroll_down) { live.youtube.scroll(SCROLL_PX) })
+            .build()
+        val builder = NavigationTemplate.Builder().setActionStrip(strip)
+        if (carContext.carAppApiLevel >= 2) {
+            builder.setMapActionStrip(
+                ActionStrip.Builder()
+                    .addAction(action(R.drawable.ic_tt_pause) { live.togglePause() })
+                    .addAction(action(R.drawable.ic_tt_back) { if (!live.youtube.back()) live.youtube.home() })
+                    .addAction(Action.PAN)
+                    .build(),
+            )
+            builder.setPanModeListener { }
+        }
+        return builder.build()
+    }
+
     private companion object {
+        const val SCROLL_PX = 500
         const val SPEED_PERMISSION = "com.google.android.gms.permission.CAR_SPEED"
         const val MOVING_MS = 2f // ab ~7 km/h gilt das Auto als fahrend
     }

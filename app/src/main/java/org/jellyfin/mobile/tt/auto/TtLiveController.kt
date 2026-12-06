@@ -55,6 +55,11 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     // von der anderen Variante angehalten -> beim Zurückkommen diesen Sender fortsetzen
     private var takenOver: BaseItemDto? = null
 
+    /** YouTube statt Live-TV (gleiche Fläche). */
+    val youtube = TtYouTube()
+    var youtubeActive = false
+        private set
+
     init {
         TtCrashReport.install(api)
         renderer.onTap = { toggleInfo() }
@@ -63,8 +68,8 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
             renderer.hideLoading()
             renderer.setMessage("Sender kann gerade nicht abgespielt werden\n($code)")
         }
-        // Lenkradtasten / Titel vor-zurück am Autoradio schalten Sender um
-        autoPlayer.onSkip = { step -> zap(step) }
+        // Lenkradtasten / Titel vor-zurück am Autoradio schalten Sender um (bei YouTube nicht)
+        autoPlayer.onSkip = { step -> if (!youtubeActive) zap(step) }
     }
 
     /** Knopfdruck abgesichert ausführen. */
@@ -84,6 +89,7 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
 
     fun release() {
         if (active === this) active = null
+        renderer.setYouTube(null)
         scope.cancel()
         renderer.release()
         autoPlayer.release()
@@ -115,6 +121,10 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
 
     fun play(channel: BaseItemDto) {
         val t = tv ?: return
+        if (youtubeActive) {
+            youtubeActive = false
+            renderer.setYouTube(null)
+        }
         // andere Variante (Vollbild/geteilt) anhalten -> nie zwei Streams gleichzeitig
         active?.takeIf { it !== this }?.takeOver()
         active = this
@@ -136,6 +146,10 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     }
 
     private fun takeOver() {
+        if (youtubeActive) {
+            youtube.pause()
+            return
+        }
         takenOver = autoPlayer.current
         autoPlayer.stop()
         renderer.setMessage("Läuft gerade in der anderen Ansicht von Jellyfin AA.")
@@ -150,6 +164,7 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     }
 
     fun zap(step: Int) {
+        if (youtubeActive) return
         val t = tv ?: return
         scope.launch {
             runCatching { t.channels() } // Liste ggf. auffrischen (60 s Zwischenspeicher)
@@ -197,6 +212,7 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     }
 
     fun togglePause() {
+        if (youtubeActive) return youtube.togglePlay()
         val p = autoPlayer.player
         if (takenOver != null) return resume()
         p.playWhenReady = !p.playWhenReady
@@ -206,6 +222,7 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
     val playing: Boolean get() = autoPlayer.player.playWhenReady && takenOver == null
 
     fun toggleInfo() {
+        if (youtubeActive) return
         val t = tv ?: return
         val c = autoPlayer.current?.let { t.channel(it.id) ?: it }
         renderer.toggleInfo(c, c?.let { t.next[it.id] }, c?.let { t.logoUrl(it) }, t.selectedList)
@@ -227,6 +244,31 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
             }
             onLoaded()
         }
+    }
+
+    /** YouTube öffnen: Live-TV wird beendet (beim Server abgemeldet), dieselbe Fläche zeigt YouTube. */
+    fun openYouTube() {
+        if (youtubeActive) return
+        active?.takeIf { it !== this }?.takeOver()
+        active = this
+        takenOver = null
+        autoPlayer.stop()
+        youtubeActive = true
+        renderer.hideLoading()
+        renderer.setMessage(if (moving) movingMessage else null)
+        renderer.setYouTube(youtube)
+        onChanged()
+    }
+
+    /** Zurück zum Live-TV (zuletzt gesehener Sender). */
+    fun closeYouTube() {
+        if (!youtubeActive) return
+        youtubeActive = false
+        renderer.setYouTube(null)
+        val t = tv
+        val c = t?.channel(t.lastChannelId)
+        if (c != null) play(c) else renderer.setMessage(null)
+        onChanged()
     }
 
     /** Fahrt erkannt/beendet: während der Fahrt nur Ton. */

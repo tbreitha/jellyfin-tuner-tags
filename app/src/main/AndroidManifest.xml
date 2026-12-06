@@ -118,6 +118,12 @@
                 <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
         </service>
+        <!-- Tuner-Tags: YouTube-Anmeldung (Cookies gelten auch für YouTube im Auto) -->
+        <activity
+            android:name="org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity"
+            android:exported="false"
+            android:label="YouTube-Anmeldung"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
         <!-- Tuner-Tags: Android Auto Live TV für den geteilten Bildschirm (Projektions-App wie Fermata Auto) -->
         <service
             android:name="org.jellyfin.mobile.tt.auto.TtProjectionService"
