@@ -42,7 +42,7 @@ class TtBrowser(private val live: TtLiveController) {
         var selection = 0
     }
 
-    private enum class Kind { CHANNELS, TAGS, LIBRARY }
+    private enum class Kind { HOME, CHANNELS, TAGS, LIBRARY }
 
     private val stack = ArrayList<Page>()
 
@@ -60,8 +60,32 @@ class TtBrowser(private val live: TtLiveController) {
 
     // ---------- Inhalt ----------
 
-    fun showChannels() {
+    /** Übersicht nach dem Stoppen: zuletzt gesehener Sender, Senderliste, Mediathek, YouTube. */
+    fun showHome() {
         stack.clear()
+        push(Page("Übersicht", Kind.HOME))
+        val last = live.tv?.let { t -> t.channel(t.lastChannelId) }
+        stack.last().rows = listOfNotNull(
+            last?.let { c ->
+                Row("Weiter: ${TtLiveTv.label(c)}", TtLiveTv.nowText(c), image = { live.logos[c.id] }) {
+                    live.play(c)
+                    close()
+                }
+            },
+            Row("Live TV", "Senderliste", hasImage = false, browsable = true) { showChannels() },
+            Row("Mediathek", "Filme, Serien, Musik", hasImage = false, browsable = true) { showLibrary() },
+            Row("YouTube", null, hasImage = false) {
+                close()
+                live.openYouTube()
+            },
+        )
+        if (last != null) live.loadLogos(listOf(last)) { refresh() }
+        refresh(scroll = true)
+    }
+
+    fun showChannels() {
+        // aus der Übersicht geöffnet: „zurück“ führt wieder dorthin
+        if (stack.lastOrNull()?.kind != Kind.HOME) stack.clear()
         push(Page(live.tv?.selectedList?.ifBlank { null } ?: "Alle Sender", Kind.CHANNELS))
         val page = stack.last()
         live.loadChannels { list ->
@@ -100,7 +124,8 @@ class TtBrowser(private val live: TtLiveController) {
 
     /** Mediathek an Stelle [node] öffnen (Startseite: neu beginnen). */
     fun showLibrary(node: TtNode = TtNode.Root) {
-        if (node === TtNode.Root || stack.lastOrNull()?.kind != Kind.LIBRARY) stack.clear()
+        val last = stack.lastOrNull()?.kind
+        if (last != Kind.HOME && (node === TtNode.Root || last != Kind.LIBRARY)) stack.clear()
         push(Page(node.title, Kind.LIBRARY, node))
         val page = stack.last()
         live.loadEntries(node) { entries ->
@@ -258,7 +283,7 @@ class TtBrowser(private val live: TtLiveController) {
             when (page.kind) {
                 Kind.CHANNELS -> { text = "Liste wechseln"; visibility = View.VISIBLE }
                 Kind.LIBRARY -> { text = "Suchen"; visibility = View.VISIBLE }
-                Kind.TAGS -> visibility = View.GONE
+                Kind.TAGS, Kind.HOME -> visibility = View.GONE
             }
         }
         val loading = page.rows == null

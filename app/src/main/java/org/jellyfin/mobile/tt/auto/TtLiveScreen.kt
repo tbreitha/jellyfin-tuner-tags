@@ -24,7 +24,7 @@ import timber.log.Timber
 
 /**
  * Tuner-Tags: Hauptansicht in Android Auto (Vollbild, Navigations-App) – Live-TV-Bild im Vollbild, oben rechts
- * Senderliste, Kanal −/+ und letzter Sender, unten Pause, Mediathek, YouTube, Bildformat. Wischen hoch/runter
+ * Senderliste, Kanal −/+ und letzter Sender, unten Stopp (→ Übersicht), Mediathek, YouTube, Bildformat. Wischen hoch/runter
  * schaltet um. Mediathek (Filme, Serien, Musik) als Liste über dem Bild, Wiedergabe auf derselben Fläche.
  */
 class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
@@ -119,7 +119,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
             // Infoleiste: Bild antippen
             builder.setMapActionStrip(
                 ActionStrip.Builder()
-                    .addAction(action(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play) { live.togglePause() })
+                    .addAction(action(R.drawable.ic_tt_stop) { live.stopToHome() })
                     .addAction(action(R.drawable.ic_tt_library) { live.browser.showLibrary() })
                     .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
                     .addAction(action(R.drawable.ic_tt_aspect) { live.cycleScale() })
@@ -129,7 +129,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         return builder.build()
     }
 
-    /** Film/Folge/Musik: oben Mediathek, zurück/vor, TV; unten Pause, Bildformat, YouTube. */
+    /** Film/Folge/Musik: oben Mediathek, zurück/vor, TV; unten Stopp, Bildformat, YouTube. */
     private fun mediaTemplate(): Template {
         val audio = live.mediaIsAudio
         val strip = ActionStrip.Builder()
@@ -146,7 +146,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         if (carContext.carAppApiLevel >= 2) {
             builder.setMapActionStrip(
                 ActionStrip.Builder()
-                    .addAction(action(if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play) { live.togglePause() })
+                    .addAction(action(R.drawable.ic_tt_stop) { live.stopToHome() })
                     .addAction(action(R.drawable.ic_tt_aspect) { live.cycleScale() })
                     .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
                     .build(),
@@ -178,7 +178,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         return builder.build()
     }
 
-    /** YouTube: oben TV, Suche, Blättern; unten Pause, Seite zurück, Verschieben (Wischen = Blättern). */
+    /** YouTube: oben TV, Suche, Blättern; unten Stopp, Seite zurück, Verschieben (Wischen = Blättern). */
     private fun youtubeTemplate(): Template {
         val strip = ActionStrip.Builder()
             .addAction(action(R.drawable.ic_tt_tv, "TV") { live.closeYouTube() })
@@ -190,7 +190,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         if (carContext.carAppApiLevel >= 2) {
             builder.setMapActionStrip(
                 ActionStrip.Builder()
-                    .addAction(action(R.drawable.ic_tt_pause) { live.togglePause() })
+                    .addAction(action(R.drawable.ic_tt_stop) { live.stopToHome() })
                     .addAction(action(R.drawable.ic_tt_back) { if (!live.youtube.back()) live.youtube.home() })
                     .addAction(Action.PAN)
                     .build(),

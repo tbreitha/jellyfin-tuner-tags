@@ -179,6 +179,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     fun play(channel: BaseItemDto) {
         val t = tv ?: return
+        stopped = false
         if (youtubeActive) {
             youtubeActive = false
             renderer.setYouTube(null)
@@ -300,7 +301,32 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     val playing: Boolean get() = autoPlayer.player.playWhenReady && takenOver == null && takenOverMedia == null
 
+    /** Mit dem Stopp-Knopf beendet: nichts läuft, Tippen ins Bild zeigt die Übersicht. */
+    var stopped = false
+        private set
+
+    /** Stopp-Knopf: Stream und Ton beenden (beim Server abmelden) und die Übersicht zeigen. */
+    fun stopToHome() {
+        if (youtubeActive) {
+            youtube.pause()
+            youtubeActive = false
+            renderer.setYouTube(null)
+        }
+        takenOver = null
+        takenOverMedia = null
+        autoPlayer.clearItem()
+        renderer.setMedia(null, null)
+        autoPlayer.stop()
+        renderer.hideLoading()
+        renderer.toggleInfo(null, null, null)
+        renderer.setMessage("Gestoppt – tippen für die Übersicht")
+        stopped = true
+        browser.showHome()
+        onChanged()
+    }
+
     fun toggleInfo() {
+        if (stopped) return browser.showHome()
         if (youtubeActive) return
         if (mediaActive) return renderer.toggleMediaInfo()
         val t = tv ?: return
@@ -352,6 +378,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** Film/Folge/Titel abspielen; [queue] = was danach kommt (beginnt mit [item]). */
     fun playMedia(item: BaseItemDto, list: List<BaseItemDto>, startTicks: Long = 0) {
         val t = tv ?: return
+        stopped = false
         if (youtubeActive) {
             youtubeActive = false
             renderer.setYouTube(null)
@@ -444,6 +471,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** YouTube öffnen: Live-TV wird beendet (beim Server abgemeldet), dieselbe Fläche zeigt YouTube. */
     fun openYouTube() {
         if (youtubeActive) return
+        stopped = false
         active?.takeIf { it !== this }?.takeOver()
         active = this
         takenOver = null

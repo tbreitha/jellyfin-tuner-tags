@@ -103,9 +103,22 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         override fun seekToPreviousMediaItem() = onSkip(-1)
     }
 
-    private val session: MediaSession? = runCatching {
-        MediaSession.Builder(context, sessionPlayer).setId("jellyfin-aa-live-tv-${System.identityHashCode(this)}").build()
-    }.onFailure { Timber.w(it, "Mediensitzung") }.getOrNull()
+    // Mediensitzung nur solange dieser Player wirklich spielt: beide Einstiege (Vollbild / geteilt) haben je einen
+    // Player – eine untätige Sitzung („pausiert“) bekäme sonst die Pause-Taste und die laufende Wiedergabe nicht
+    private var session: MediaSession? = null
+    private val context = context
+
+    private fun openSession() {
+        if (session != null) return
+        session = runCatching {
+            MediaSession.Builder(context, sessionPlayer).setId("jellyfin-aa-live-tv-${System.identityHashCode(this)}").build()
+        }.onFailure { Timber.w(it, "Mediensitzung") }.getOrNull()
+    }
+
+    private fun closeSession() {
+        session?.release()
+        session = null
+    }
 
     private var source: RemoteJellyfinMediaSource? = null
 
@@ -186,6 +199,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
             .setAlbumTitle(item.album)
             .build()
         val mediaItem = MediaItem.Builder().setMediaId(item.id.toString()).setUri(url).setMimeType(mime).setMediaMetadata(metadata).build()
+        openSession()
         player.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
         // wie der Player der App: Server kennt die Startstelle, der Player springt hin (HLS-Liste umfasst den ganzen Film)
         if (startTicks > 0) player.seekTo(startTicks / 10_000)
@@ -304,6 +318,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
             .setStation(channel.name)
             .build()
         val item = MediaItem.Builder().setMediaId(channel.id.toString()).setUri(url).setMimeType(mime).setMediaMetadata(metadata).build()
+        openSession()
         player.setMediaSource(mediaSourceFactory.createMediaSource(item))
         player.prepare()
         player.play()
@@ -368,6 +383,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
 
     /** Wiedergabe beenden und beim Server melden (Transkodierung/Live-Stream werden freigegeben). */
     fun stop() {
+        closeSession()
         val src = source ?: return
         source = null
         progressJob?.cancel()
@@ -405,7 +421,6 @@ class TtAutoPlayer(context: Context) : KoinComponent {
 
     fun release() {
         stop()
-        session?.release()
         player.release()
     }
 

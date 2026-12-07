@@ -183,12 +183,8 @@ class TtProjectionActivity : CarActivity() {
         handler.postDelayed(hideControls, CONTROLS_MS)
     }
 
-    private fun updatePause() {
-        if (!::pauseButton.isInitialized) return
-        val icon = if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play
-        pauseButton.setImageResource(icon)
-        mediaPauseButton.setImageResource(icon)
-    }
+    // Stopp-Knopf hat ein festes Symbol (früher wechselte hier Pause/Wiedergabe)
+    private fun updatePause() = Unit
 
     /** Schloss-Knopf: zu = Fahrt-Sperre an, offen = Bild auch während der Fahrt. */
     private fun updateLock() {
@@ -288,8 +284,9 @@ class TtProjectionActivity : CarActivity() {
         // Tippen irgendwo ins Bild: Bedienleiste + Infoleiste
         root.getChildAt(0).setOnClickListener { live.renderer.onTap() }
 
-        pauseButton = button(R.drawable.ic_tt_pause, "Pause") { live.togglePause() }
-        mediaPauseButton = button(R.drawable.ic_tt_pause, "Pause") { live.togglePause() }
+        // Stopp statt Pause: beendet Stream und Ton und zeigt die Übersicht (Senderliste, Mediathek, YouTube)
+        pauseButton = button(R.drawable.ic_tt_stop, "Stopp") { live.stopToHome() }
+        mediaPauseButton = button(R.drawable.ic_tt_stop, "Stopp") { live.stopToHome() }
         prevButton = button(R.drawable.ic_tt_rewind, "Zurück") { if (live.mediaIsAudio) live.skipMedia(-1) else live.seek(-TtLiveController.BACK_MS) }
         nextButton = button(R.drawable.ic_tt_forward, "Vor") { if (live.mediaIsAudio) live.skipMedia(1) else live.seek(TtLiveController.FORWARD_MS) }
         tvButtons = listOf(
@@ -334,7 +331,7 @@ class TtProjectionActivity : CarActivity() {
             visibility = View.GONE
         }
         root.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(12), 0, dp(12), dp(16)) })
-        // oben überdeckt Android Auto einen Streifen: Liste und Suchfeld darunter beginnen lassen
+        // kleiner Abstand oben (der graue Balken von Android Auto ist durch den Vollbild-Modus weg)
         live.browser.setMargins(0, dp(SAFE_TOP_DP), 0, 0)
 
         // YouTube: kleine Leiste am linken Rand (die Seite selbst wird direkt per Touch bedient)
@@ -346,7 +343,7 @@ class TtProjectionActivity : CarActivity() {
             add(button(R.drawable.ic_tt_tv, "Live-TV") { live.closeYouTube() })
             add(button(R.drawable.ic_tt_search, "Suche") { openSearch(library = false) })
             add(button(R.drawable.ic_tt_back, "Zurück") { if (!live.youtube.back()) live.youtube.home() })
-            add(button(R.drawable.ic_tt_pause, "Pause") { live.togglePause() })
+            add(button(R.drawable.ic_tt_stop, "Stopp") { live.stopToHome() })
             visibility = View.GONE
         }
         root.addView(ytBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL).apply { marginStart = dp(6) })
@@ -375,7 +372,7 @@ class TtProjectionActivity : CarActivity() {
 
     private companion object {
         const val CONTROLS_MS = 6_000L
-        const val SAFE_TOP_DP = 48
+        const val SAFE_TOP_DP = 8
     }
 }
 
