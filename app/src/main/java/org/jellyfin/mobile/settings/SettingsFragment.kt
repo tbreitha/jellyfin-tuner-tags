@@ -297,6 +297,14 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        pref(PREF_TT_M3U_LISTS) {
+            title = "Eigene M3U-Listen"
+            summary = "Listen mit Name und Adresse anlegen – im Auto unter „Eigene Listen (M3U)“, spielen direkt ohne Jellyfin-Server."
+            onClick {
+                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtM3uListsActivity::class.java))
+                false
+            }
+        }
         seekBar(TtLiveTv.PREF_AUDIO_OFFSET) {
             title = "Ton-Versatz im Auto"
             summary = "Kommt der Ton im Auto zu spät, einen negativen Wert wählen (Ton früher). Gilt für alle Sender."
@@ -376,6 +384,7 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_CATEGORY_DOWNLOADS = "pref_category_downloads"
         const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
         const val PREF_TT_YOUTUBE_LOGIN = "pref_tt_youtube_login"
+        const val PREF_TT_M3U_LISTS = "pref_tt_m3u_lists"
         const val PREF_TT_YOUTUBE_LOGOUT = "pref_tt_youtube_logout"
     }
 }

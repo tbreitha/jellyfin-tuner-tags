@@ -39,6 +39,8 @@ android {
         versionCode = getVersionCode(versionName!!)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        // Tuner-Tags: nur 64-Bit-ARM (VLC wäre für alle Architekturen ~90 MB)
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -158,6 +160,8 @@ dependencies {
     // Tuner-Tags: Android Auto (Live TV auf dem Autodisplay)
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.projected)
+    // Tuner-Tags: VLC (FFmpeg) spielt eigene M3U-Listen direkt – auch IPTV-Streams ohne IDR-Bilder, an denen Androids Decoder scheitern
+    implementation(libs.libvlc)
     // Tuner-Tags: altes Android-Auto-SDK (Projektions-Apps, geteilter Bildschirm neben Maps), wie Fermata Auto
     implementation(files("libs/aauto.aar"))
 

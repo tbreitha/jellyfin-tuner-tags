@@ -124,6 +124,12 @@
             android:exported="false"
             android:label="YouTube-Anmeldung"
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+        <!-- Tuner-Tags: eigene M3U-Listen für Android Auto (direkt, ohne Jellyfin-Server) -->
+        <activity
+            android:name="org.jellyfin.mobile.tt.auto.TtM3uListsActivity"
+            android:exported="false"
+            android:label="Eigene M3U-Listen"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
         <!-- Tuner-Tags: Android Auto Live TV für den geteilten Bildschirm (Projektions-App wie Fermata Auto) -->
         <service
             android:name="org.jellyfin.mobile.tt.auto.TtProjectionService"

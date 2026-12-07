@@ -120,6 +120,14 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
         // Lenkradtasten / Titel vor-zurück am Autoradio schalten Sender um (bei YouTube nicht)
         autoPlayer.onSkip = { step -> if (!youtubeActive) zap(step) }
+        // M3U-Sender laufen über VLC: Bildfläche, Ladeanzeige, Bildformat, Fehler
+        autoPlayer.onVlcActive = { on -> renderer.setExternalVideo(if (on) { t -> autoPlayer.vlc.setView(t) } else null) }
+        autoPlayer.vlc.onFirstFrame = { renderer.hideLoading() }
+        autoPlayer.vlc.onAspect = { renderer.setVideoAspect(it) }
+        autoPlayer.vlc.onError = { text ->
+            renderer.hideLoading()
+            renderer.setMessage("Sender kann gerade nicht abgespielt werden\n($text)")
+        }
         // Mediathek: nach dem Ende automatisch das Nächste aus der Warteschlange
         autoPlayer.onEnded = { if (!skipMedia(1)) mediaFinished() }
     }
@@ -134,9 +142,22 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
     }
 
+    // Jellyfin-Sender geladen (Server erreichbar)
+    private var connected = false
+
     fun start() {
         renderer.setMessage("Verbinde mit Jellyfin …")
         scope.launch { connect() }
+        // Server antwortet nicht schnell: Übersicht schon zeigen (eigene M3U-Listen gehen ohne Server),
+        // die Jellyfin-Inhalte kommen dazu, sobald er doch antwortet
+        scope.launch {
+            kotlinx.coroutines.delay(SERVER_WAIT_MS)
+            if (!connected && !stopped && autoPlayer.direct == null && !browser.isOpen) {
+                renderer.setMessage("Jellyfin-Server antwortet noch nicht – eigene M3U-Listen gehen trotzdem.")
+                browser.showHome()
+                onChanged()
+            }
+        }
     }
 
     fun release() {
@@ -150,7 +171,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     private suspend fun connect() {
         val user = runCatching { controller.loadSavedServerUser() }.getOrNull()?.user
         if (user?.accessToken == null) {
-            renderer.setMessage("Bitte zuerst in der App „Jellyfin AA“ auf dem Handy anmelden.")
+            offline("Nicht bei Jellyfin angemeldet – eigene M3U-Listen gehen trotzdem.")
             return
         }
         startWithUser(user.userId)
@@ -164,14 +185,108 @@ class TtLiveController(private val context: Context, private val where: String) 
         autoPlayer.audioOffsetMs = t.audioOffsetMs
         val list = runCatching { t.channels() }.getOrElse {
             Timber.e(it, "Sender laden")
-            renderer.setMessage("Keine Verbindung zum Jellyfin-Server")
+            offline("Keine Verbindung zum Jellyfin-Server – eigene M3U-Listen gehen trotzdem.")
             return
         }
+        connected = true
         if (list.isEmpty()) {
             renderer.setMessage("Keine Sender in dieser Liste")
             return
         }
+        // inzwischen schon etwas anderes gewählt (z. B. M3U-Sender oder Übersicht offen): nicht dazwischenfunken
+        if (autoPlayer.direct != null || stopped || browser.isOpen) {
+            browser.refreshHome()
+            onChanged()
+            return
+        }
         play(t.channel(t.lastChannelId) ?: list.first())
+        onChanged()
+    }
+
+    /** Ohne Jellyfin-Server: Hinweis und Übersicht (dort sind die eigenen M3U-Listen). */
+    private fun offline(text: String) {
+        renderer.setMessage(text)
+        stopped = true
+        browser.showHome()
+        onChanged()
+    }
+
+    // ---------- eigene M3U-Listen (direkt, ohne Jellyfin-Server) ----------
+
+    /** Sender der zuletzt geöffneten M3U-Liste (für Kanal +/−). */
+    private var m3uChannels: List<TtM3uChannel> = emptyList()
+    private var m3uName = ""
+    private var takenOverDirect: TtM3uChannel? = null
+
+    /** Senderlogos der M3U-Listen (Adresse des Senders -> Bild). */
+    val m3uLogos = HashMap<String, Bitmap>()
+
+    /** Logos (tvg-logo) laden, danach [onLoaded]; nur die ersten paar Hundert, große Listen nicht komplett. */
+    fun loadM3uLogos(channels: List<TtM3uChannel>, onLoaded: () -> Unit) {
+        val missing = channels.filter { it.logo != null && it.url !in m3uLogos }.take(MAX_M3U_LOGOS)
+        if (missing.isEmpty()) return
+        scope.launch {
+            val loader = SingletonImageLoader.get(context)
+            for (c in missing) {
+                val image = runCatching {
+                    loader.execute(ImageRequest.Builder(context).data(c.logo).allowHardware(false).build()).image
+                }.getOrNull() ?: continue
+                m3uLogos[c.url] = image.toBitmap()
+            }
+            onLoaded()
+        }
+    }
+
+    private val tiles = HashMap<Int, Bitmap>()
+
+    /** Farbige Kachel mit weißem Symbol für die Übersicht (Verlauf von [from] nach [to], einmal gezeichnet). */
+    fun tile(@androidx.annotation.DrawableRes icon: Int, from: Int, to: Int): Bitmap = tiles.getOrPut(icon) {
+        val size = TILE_PX
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(0f, 0f, size.toFloat(), size.toFloat(), from, to, android.graphics.Shader.TileMode.CLAMP)
+        }
+        canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.22f, size * 0.22f, paint)
+        androidx.core.content.ContextCompat.getDrawable(context, icon)?.mutate()?.let { d ->
+            d.setTint(android.graphics.Color.WHITE)
+            val inset = (size * 0.2f).toInt()
+            d.setBounds(inset, inset, size - inset, size - inset)
+            d.draw(canvas)
+        }
+        bitmap
+    }
+
+    /** Gespeicherte M3U-Listen (am Handy angelegt). */
+    fun m3uLists(): List<TtM3uList> = TtM3u.lists(context)
+
+    /** M3U-Liste aus dem Netz laden; null = Fehler. */
+    fun loadM3u(list: TtM3uList, onLoaded: (List<TtM3uChannel>?) -> Unit) {
+        scope.launch {
+            onLoaded(runCatching { TtM3u.load(list) }.onFailure { Timber.w(it, "M3U %s", list.name) }.getOrNull())
+        }
+    }
+
+    /** M3U-Sender direkt abspielen; [channels] = seine Liste (Kanal +/− schaltet darin). */
+    fun playDirect(channel: TtM3uChannel, channels: List<TtM3uChannel>, listName: String) {
+        stopped = false
+        if (youtubeActive) {
+            youtubeActive = false
+            renderer.setYouTube(null)
+        }
+        takenOverMedia = null
+        takenOver = null
+        takenOverDirect = null
+        renderer.setMedia(null, null)
+        active?.takeIf { it !== this }?.takeOver()
+        active = this
+        m3uChannels = channels
+        m3uName = listName
+        renderer.setVideoHidden(moving)
+        renderer.setMessage(if (moving) movingMessage else null)
+        renderer.showLoading(channel.asItem, channel.logo)
+        renderer.showInfo(channel.asItem, null, channel.logo, listName)
+        autoPlayer.playDirect(channel)
         onChanged()
     }
 
@@ -213,6 +328,12 @@ class TtLiveController(private val context: Context, private val where: String) 
             youtube.pause()
             return
         }
+        autoPlayer.direct?.let { d ->
+            takenOverDirect = d
+            autoPlayer.stop()
+            renderer.setMessage("Läuft gerade in der anderen Ansicht von Jellyfin AA.")
+            return
+        }
         autoPlayer.currentItem?.let { item ->
             takenOverMedia = item to autoPlayer.positionMs * 10_000
             autoPlayer.stop()
@@ -232,6 +353,10 @@ class TtLiveController(private val context: Context, private val where: String) 
             playMedia(item, queue.ifEmpty { listOf(item) }, ticks)
             return
         }
+        takenOverDirect?.let { d ->
+            playDirect(d, m3uChannels, m3uName)
+            return
+        }
         val c = takenOver ?: return
         // Ton-Versatz könnte inzwischen am Handy geändert worden sein
         tv?.let { autoPlayer.audioOffsetMs = it.audioOffsetMs }
@@ -240,6 +365,11 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     fun zap(step: Int) {
         if (youtubeActive) return
+        autoPlayer.direct?.let { d ->
+            val i = m3uChannels.indexOfFirst { it.url == d.url }
+            if (i >= 0 && m3uChannels.size > 1) playDirect(m3uChannels[(i + step).mod(m3uChannels.size)], m3uChannels, m3uName)
+            return
+        }
         if (mediaActive) {
             // Musik/Folgen: nächster/vorheriger Titel; einzelner Film: 30 s vor bzw. 10 s zurück
             if (!skipMedia(step)) seek(if (step > 0) FORWARD_MS else -BACK_MS)
@@ -284,6 +414,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         val t = tv ?: return
         t.audioOffsetMs = ms
         autoPlayer.audioOffsetMs = t.audioOffsetMs
+        autoPlayer.vlc.audioDelayMs = t.audioOffsetMs
     }
 
     /** Qualität geändert: aktuellen Sender neu starten. */
@@ -314,6 +445,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
         takenOver = null
         takenOverMedia = null
+        takenOverDirect = null
         autoPlayer.clearItem()
         renderer.setMedia(null, null)
         autoPlayer.stop()
@@ -328,6 +460,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     fun toggleInfo() {
         if (stopped) return browser.showHome()
         if (youtubeActive) return
+        autoPlayer.direct?.let { d -> return renderer.toggleInfo(d.asItem, null, d.logo, m3uName) }
         if (mediaActive) return renderer.toggleMediaInfo()
         val t = tv ?: return
         val c = autoPlayer.current?.let { t.channel(it.id) ?: it }
@@ -543,6 +676,9 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     companion object {
         private const val KEY_SCALE = "scale"
+        private const val MAX_M3U_LOGOS = 300
+        private const val TILE_PX = 192
+        private const val SERVER_WAIT_MS = 5_000L
         const val FORWARD_MS = 30_000L
         const val BACK_MS = 10_000L
         private const val RESTART_MS = 5_000L

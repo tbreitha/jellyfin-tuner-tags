@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
+import org.jellyfin.mobile.R
 
 /**
  * Tuner-Tags: Listen-Ansicht über dem Bild (wie bei Fermata) – Senderliste, Senderlisten-Auswahl und Mediathek
@@ -42,7 +43,7 @@ class TtBrowser(private val live: TtLiveController) {
         var selection = 0
     }
 
-    private enum class Kind { HOME, CHANNELS, TAGS, LIBRARY }
+    private enum class Kind { HOME, CHANNELS, TAGS, LIBRARY, M3U }
 
     private val stack = ArrayList<Page>()
 
@@ -72,9 +73,11 @@ class TtBrowser(private val live: TtLiveController) {
                     close()
                 }
             },
-            Row("Live TV", "Senderliste", hasImage = false, browsable = true) { showChannels() },
-            Row("Mediathek", "Filme, Serien, Musik", hasImage = false, browsable = true) { showLibrary() },
-            Row("YouTube", null, hasImage = false) {
+            // Jellyfin-Inhalte nur mit Server-Verbindung
+            live.tv?.let { Row("Live TV", "Senderliste", image = { tileTv() }, browsable = true) { showChannels() } },
+            live.tv?.let { Row("Mediathek", "Filme, Serien, Musik", image = { tileLibrary() }, browsable = true) { showLibrary() } },
+            Row("Eigene Listen (M3U)", "direkt, ohne Jellyfin-Server", image = { tileM3u() }, browsable = true) { showM3uLists() },
+            Row("YouTube", null, image = { tileYouTube() }) {
                 close()
                 live.openYouTube()
             },
@@ -119,6 +122,65 @@ class TtBrowser(private val live: TtLiveController) {
                 }
             }
             refresh(scroll = true)
+        }
+    }
+
+    // Kacheln der Übersicht (Farbverläufe passend zu den Diensten)
+    private fun tileTv() = live.tile(R.drawable.ic_tt_tv, Color.rgb(0xFB, 0x92, 0x3C), Color.rgb(0xC2, 0x41, 0x0C))
+    private fun tileLibrary() = live.tile(R.drawable.ic_tt_library, Color.rgb(0xAA, 0x5C, 0xC3), Color.rgb(0x00, 0xA4, 0xDC))
+    private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
+    private fun tileM3u() = live.tile(R.drawable.ic_tt_m3u, Color.rgb(0x2D, 0xD4, 0xBF), Color.rgb(0x04, 0x78, 0x57))
+
+    /** Übersicht gerade offen: neu aufbauen (z. B. Server doch erreichbar -> Live TV und Mediathek dazu). */
+    fun refreshHome() {
+        if (stack.size == 1 && stack[0].kind == Kind.HOME) showHome()
+    }
+
+    /** Eigene M3U-Listen (am Handy unter Einstellungen → Android Auto angelegt). */
+    private fun showM3uLists() {
+        push(Page("Eigene Listen (M3U)", Kind.M3U))
+        val lists = live.m3uLists()
+        stack.last().rows = lists.map { l -> Row(l.name, null, image = { tileM3u() }, browsable = true) { showM3u(l) } }
+        if (lists.isEmpty()) stack.last().failed = false
+        refresh(scroll = true)
+    }
+
+    /** Eine M3U-Liste laden; mit mehreren Gruppen (group-title) zuerst die Gruppen. */
+    private fun showM3u(list: TtM3uList) {
+        push(Page(list.name, Kind.M3U))
+        val page = stack.last()
+        live.loadM3u(list) { channels ->
+            page.failed = channels == null
+            val all = channels.orEmpty()
+            val groups = all.mapNotNull { it.group }.distinct()
+            page.rows = if (groups.size > 1) {
+                groups.map { g ->
+                    val inGroup = all.filter { it.group == g }
+                    Row(g, "${inGroup.size} Sender", hasImage = false, browsable = true) { showM3uChannels("${list.name} · $g", inGroup) }
+                } + all.filter { it.group == null }.let { rest ->
+                    if (rest.isEmpty()) emptyList() else listOf(Row("Ohne Gruppe", "${rest.size} Sender", hasImage = false, browsable = true) { showM3uChannels(list.name, rest) })
+                }
+            } else {
+                m3uRows(list.name, all)
+            }
+            refresh(scroll = true)
+        }
+    }
+
+    private fun showM3uChannels(title: String, channels: List<TtM3uChannel>) {
+        push(Page(title, Kind.M3U))
+        stack.last().rows = m3uRows(title, channels)
+        refresh(scroll = true)
+    }
+
+    private fun m3uRows(listName: String, channels: List<TtM3uChannel>): List<Row> {
+        val withLogo = channels.any { it.logo != null }
+        live.loadM3uLogos(channels) { refresh() }
+        return channels.map { c ->
+            Row(c.name, null, image = { live.m3uLogos[c.url] }, hasImage = withLogo) {
+                live.playDirect(c, channels, listName)
+                close()
+            }
         }
     }
 
@@ -283,7 +345,7 @@ class TtBrowser(private val live: TtLiveController) {
             when (page.kind) {
                 Kind.CHANNELS -> { text = "Liste wechseln"; visibility = View.VISIBLE }
                 Kind.LIBRARY -> { text = "Suchen"; visibility = View.VISIBLE }
-                Kind.TAGS, Kind.HOME -> visibility = View.GONE
+                Kind.TAGS, Kind.HOME, Kind.M3U -> visibility = View.GONE
             }
         }
         val loading = page.rows == null

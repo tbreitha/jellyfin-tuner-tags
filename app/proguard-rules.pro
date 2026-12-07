@@ -41,3 +41,8 @@
 -dontwarn com.google.android.apps.auto.sdk.**
 -dontwarn com.google.android.gms.**
 -dontwarn android.support.car.**
+
+# Tuner-Tags: libVLC (eigene M3U-Listen) – der native Teil ruft diese Klassen über ihre Namen auf (JNI),
+# sie dürfen nicht umbenannt oder entfernt werden
+-keep class org.videolan.libvlc.** { *; }
+-dontwarn org.videolan.libvlc.**

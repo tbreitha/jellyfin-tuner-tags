@@ -111,6 +111,28 @@ class TtSurfaceRenderer(
         views?.info?.visibility = View.GONE
     }
 
+    // Fremder Player (VLC für M3U-Sender) zeichnet ins Bild: bekommt die Bildfläche statt ExoPlayer
+    private var externalVideo: ((TextureView?) -> Unit)? = null
+
+    /** VLC (o. ä.) übernimmt die Bildfläche ([target] bekommt sie, auch nach Neuaufbau) bzw. null = zurück an ExoPlayer. */
+    fun setExternalVideo(target: ((TextureView?) -> Unit)?) {
+        val v = views
+        if (target != null) {
+            v?.let { player.clearVideoTextureView(it.texture) }
+            externalVideo = target
+            target(v?.texture)
+        } else {
+            externalVideo?.invoke(null)
+            externalVideo = null
+            v?.let { player.setVideoTextureView(it.texture) }
+        }
+    }
+
+    /** Seitenverhältnis des Bildes (Breite/Höhe) – für den fremden Player. */
+    fun setVideoAspect(ratio: Float) {
+        if (ratio > 0f) views?.aspect?.setAspectRatio(ratio)
+    }
+
     private val videoListener = object : Player.Listener {
         override fun onRenderedFirstFrame() = hideLoading()
 
@@ -190,7 +212,8 @@ class TtSurfaceRenderer(
         applyArea()
         // schmale Fläche (geteilter Bildschirm): kompakte Infoleiste
         v.root.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ -> applyCompact(v, r - l) }
-        player.setVideoTextureView(v.texture)
+        val external = externalVideo
+        if (external != null) external(v.texture) else player.setVideoTextureView(v.texture)
         player.addListener(videoListener)
         player.videoSize.let { videoListener.onVideoSizeChanged(it) }
         youtube?.attach(v.root.context, v.youtube)
@@ -287,6 +310,7 @@ class TtSurfaceRenderer(
 
     private fun releaseDisplay() {
         youtube?.detach()
+        externalVideo?.invoke(null)
         views?.let {
             player.clearVideoTextureView(it.texture)
             (it.root.parent as? ViewGroup)?.removeView(it.root)

@@ -108,6 +108,27 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     private var session: MediaSession? = null
     private val context = context
 
+    /** Sender aus einer eigenen M3U-Liste (direkt über VLC, ohne Jellyfin-Server); null = keiner. */
+    var direct: TtM3uChannel? = null
+        private set
+
+    /** VLC für M3U-Sender (IPTV-Streams, die Androids Decoder nicht abspielen). */
+    val vlc = TtVlcPlayer(context)
+
+    /** VLC übernimmt die Bildfläche (true) bzw. gibt sie an ExoPlayer zurück (false). */
+    var onVlcActive: (Boolean) -> Unit = {}
+
+    /** M3U-Sender direkt von seiner Adresse abspielen (VLC, Software-Decoding). */
+    fun playDirect(channel: TtM3uChannel) {
+        stop()
+        current = null
+        currentItem = null
+        direct = channel
+        vlc.audioDelayMs = audioOffsetMs
+        onVlcActive(true)
+        vlc.play(channel.url)
+    }
+
     private fun openSession() {
         if (session != null) return
         session = runCatching {
@@ -384,6 +405,11 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     /** Wiedergabe beenden und beim Server melden (Transkodierung/Live-Stream werden freigegeben). */
     fun stop() {
         closeSession()
+        if (direct != null) {
+            direct = null
+            vlc.stop()
+            onVlcActive(false)
+        }
         val src = source ?: return
         source = null
         progressJob?.cancel()
@@ -421,6 +447,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
 
     fun release() {
         stop()
+        vlc.release()
         player.release()
     }
 
