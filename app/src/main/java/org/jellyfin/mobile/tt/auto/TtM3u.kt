@@ -15,17 +15,30 @@ import java.util.UUID
 data class TtM3uList(val name: String, val url: String)
 
 /** Ein Sender aus einer M3U-Liste – wird direkt von [url] gespielt, ohne Jellyfin-Server. */
-data class TtM3uChannel(val name: String, val url: String, val logo: String?, val group: String?, val number: Int) {
-    /** Als Jellyfin-Element verpackt, damit Ladeanzeige und Infoleiste dieselben bleiben (keine Server-Anfrage). */
-    val asItem: BaseItemDto by lazy {
-        BaseItemDto(
-            id = UUID.nameUUIDFromBytes(url.toByteArray()),
-            type = BaseItemKind.TV_CHANNEL,
-            name = name,
-            channelNumber = number.toString(),
-        )
-    }
+data class TtM3uChannel(
+    val name: String,
+    val url: String,
+    val logo: String?,
+    val group: String?,
+    val number: Int,
+    /** Kennung im EPG (tvg-id), Ersatz: tvg-name bzw. Name. */
+    val tvgId: String? = null,
+    val tvgName: String? = null,
+) {
+    private val id: UUID by lazy { UUID.nameUUIDFromBytes(url.toByteArray()) }
+
+    /** Als Jellyfin-Element verpackt (mit laufender Sendung aus dem EPG), damit Ladeanzeige und Infoleiste dieselben bleiben. */
+    fun asItem(now: TtProgramme? = null): BaseItemDto = BaseItemDto(
+        id = id,
+        type = BaseItemKind.TV_CHANNEL,
+        name = name,
+        channelNumber = number.toString(),
+        currentProgram = now?.asItem(),
+    )
 }
+
+/** Inhalt einer M3U-Liste: Sender und EPG-Adressen aus dem Kopf (url-tvg / x-tvg-url). */
+data class TtM3uContent(val channels: List<TtM3uChannel>, val epgUrls: List<String>)
 
 /**
  * Tuner-Tags: eigene M3U-Listen speichern, laden und zerlegen.
@@ -58,9 +71,26 @@ object TtM3u {
     }
 
     /** Liste aus dem Netz laden und zerlegen (#EXTINF mit tvg-logo, group-title, Name; darunter die Adresse). */
-    suspend fun load(list: TtM3uList): List<TtM3uChannel> = withContext(Dispatchers.IO) { parse(download(list.url)) }
+    suspend fun load(list: TtM3uList): TtM3uContent = withContext(Dispatchers.IO) {
+        val text = String(download(list.url), Charsets.UTF_8)
+        TtM3uContent(parse(text), epgUrls(text))
+    }
 
-    private fun download(address: String): String {
+    /** EPG-Adressen aus der Kopfzeile (#EXTM3U url-tvg="…" bzw. x-tvg-url="…", auch mehrere mit Komma). */
+    fun epgUrls(text: String): List<String> {
+        val header = text.removePrefix("\uFEFF").lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return emptyList()
+        if (!header.startsWith("#EXTM3U", ignoreCase = true)) return emptyList()
+        return ATTRIBUTE.findAll(header)
+            .filter { it.groupValues[1].lowercase() in setOf("url-tvg", "x-tvg-url", "tvg-url") }
+            .flatMap { it.groupValues[2].split(',').asSequence() }
+            .map { it.trim() }
+            .filter { it.startsWith("http", ignoreCase = true) }
+            .distinct()
+            .toList()
+    }
+
+    /** Adresse abrufen (Weiterleitungen auch zwischen http und https), höchstens [max] Bytes. */
+    fun download(address: String, max: Int = MAX_BYTES): ByteArray {
         var url = URL(address)
         // Weiterleitungen selbst verfolgen (auch zwischen http und https)
         repeat(5) {
@@ -77,10 +107,7 @@ object TtM3u {
                     return@repeat
                 }
                 if (code !in 200..299) error("HTTP $code")
-                connection.inputStream.use { input ->
-                    val bytes = input.readNBytesCompat(MAX_BYTES)
-                    return String(bytes, Charsets.UTF_8)
-                }
+                connection.inputStream.use { input -> return input.readNBytesCompat(max) }
             } finally {
                 connection.disconnect()
             }
@@ -106,6 +133,8 @@ object TtM3u {
         var name: String? = null
         var logo: String? = null
         var group: String? = null
+        var tvgId: String? = null
+        var tvgName: String? = null
         for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             val line = raw.trim()
             when {
@@ -116,6 +145,8 @@ object TtM3u {
                     name = (if (comma >= 0) line.substring(comma + 1).trim() else "").ifBlank { attributes["tvg-name"] }
                     logo = attributes["tvg-logo"]?.ifBlank { null }
                     group = attributes["group-title"]?.ifBlank { null }
+                    tvgId = attributes["tvg-id"]?.ifBlank { null }
+                    tvgName = attributes["tvg-name"]?.ifBlank { null }
                 }
                 line.startsWith("#EXTGRP:", ignoreCase = true) -> group = line.substringAfter(':').trim().ifBlank { null }
                 line.isEmpty() || line.startsWith("#") -> Unit
@@ -126,10 +157,14 @@ object TtM3u {
                         logo = logo,
                         group = group,
                         number = result.size + 1,
+                        tvgId = tvgId,
+                        tvgName = tvgName,
                     )
                     name = null
                     logo = null
                     group = null
+                    tvgId = null
+                    tvgName = null
                 }
             }
         }

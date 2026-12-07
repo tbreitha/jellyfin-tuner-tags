@@ -263,7 +263,31 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** M3U-Liste aus dem Netz laden; null = Fehler. */
     fun loadM3u(list: TtM3uList, onLoaded: (List<TtM3uChannel>?) -> Unit) {
         scope.launch {
-            onLoaded(runCatching { TtM3u.load(list) }.onFailure { Timber.w(it, "M3U %s", list.name) }.getOrNull())
+            val content = runCatching { TtM3u.load(list) }.onFailure { Timber.w(it, "M3U %s", list.name) }.getOrNull()
+            onLoaded(content?.channels)
+            // EPG im Hintergrund (Adresse aus dem Listenkopf); danach Listen und Infoleiste auffrischen
+            if (content != null && content.epgUrls.isNotEmpty()) {
+                val epg = runCatching { TtEpg.load(context, content.epgUrls, content.channels) }.getOrDefault(emptyMap())
+                if (epg.isNotEmpty()) {
+                    m3uEpg.putAll(epg)
+                    onEpgLoaded()
+                }
+            }
+        }
+    }
+
+    /** EPG der M3U-Sender (Adresse des Senders -> Sendungen). */
+    private val m3uEpg = HashMap<String, List<TtProgramme>>()
+
+    /** Laufende und nächste Sendung eines M3U-Senders (null, wenn es keinen EPG gibt). */
+    fun m3uNowNext(channel: TtM3uChannel): Pair<TtProgramme?, TtProgramme?> = TtEpg.nowAndNext(m3uEpg[channel.url])
+
+    /** EPG neu da: Listen über dem Bild und – falls ein M3U-Sender läuft – die Infoleiste auffrischen. */
+    var onEpgLoaded: () -> Unit = {
+        browser.refreshCurrent()
+        autoPlayer.direct?.let { d ->
+            val (now, next) = m3uNowNext(d)
+            renderer.showInfo(d.asItem(now), next?.asItem(), d.logo, m3uName)
         }
     }
 
@@ -284,8 +308,9 @@ class TtLiveController(private val context: Context, private val where: String) 
         m3uName = listName
         renderer.setVideoHidden(moving)
         renderer.setMessage(if (moving) movingMessage else null)
-        renderer.showLoading(channel.asItem, channel.logo)
-        renderer.showInfo(channel.asItem, null, channel.logo, listName)
+        val (now, next) = m3uNowNext(channel)
+        renderer.showLoading(channel.asItem(now), channel.logo)
+        renderer.showInfo(channel.asItem(now), next?.asItem(), channel.logo, listName)
         autoPlayer.playDirect(channel)
         onChanged()
     }
@@ -460,7 +485,10 @@ class TtLiveController(private val context: Context, private val where: String) 
     fun toggleInfo() {
         if (stopped) return browser.showHome()
         if (youtubeActive) return
-        autoPlayer.direct?.let { d -> return renderer.toggleInfo(d.asItem, null, d.logo, m3uName) }
+        autoPlayer.direct?.let { d ->
+            val (now, next) = m3uNowNext(d)
+            return renderer.toggleInfo(d.asItem(now), next?.asItem(), d.logo, m3uName)
+        }
         if (mediaActive) return renderer.toggleMediaInfo()
         val t = tv ?: return
         val c = autoPlayer.current?.let { t.channel(it.id) ?: it }

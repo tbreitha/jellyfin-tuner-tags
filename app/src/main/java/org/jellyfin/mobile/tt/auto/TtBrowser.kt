@@ -31,6 +31,8 @@ class TtBrowser(private val live: TtLiveController) {
     class Row(
         val title: String,
         val subtitle: String? = null,
+        /** Untertitel beim Zeichnen berechnen (z. B. laufende Sendung aus nachgeladenem EPG). */
+        val subtitleOf: (() -> String?)? = null,
         val image: () -> Bitmap? = { null },
         val browsable: Boolean = false,
         val hasImage: Boolean = true,
@@ -131,6 +133,18 @@ class TtBrowser(private val live: TtLiveController) {
     private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
     private fun tileM3u() = live.tile(R.drawable.ic_tt_m3u, Color.rgb(0x2D, 0xD4, 0xBF), Color.rgb(0x04, 0x78, 0x57))
 
+    /** „20:15–21:45  Titel · noch 37 Min.“ aus dem EPG (sobald geladen). */
+    private fun m3uSubtitle(c: TtM3uChannel): String? {
+        val (now, next) = live.m3uNowNext(c)
+        val item = c.asItem(now)
+        val rest = TtLiveTv.remainingMinutes(item)?.let { min -> if (min < 60) "noch $min Min." else "noch ${min / 60}:${"%02d".format(min % 60)} Std." }
+        val current = TtLiveTv.nowText(item)?.let { if (rest != null) "$it · $rest" else it }
+        return current ?: next?.let { "Ab ${TtLiveTv.time(it.asItem().startDate)}  ${it.title}" }
+    }
+
+    /** Aktuelle Seite neu zeichnen (z. B. EPG nachgeladen). */
+    fun refreshCurrent() = refresh()
+
     /** Übersicht gerade offen: neu aufbauen (z. B. Server doch erreichbar -> Live TV und Mediathek dazu). */
     fun refreshHome() {
         if (stack.size == 1 && stack[0].kind == Kind.HOME) showHome()
@@ -177,7 +191,7 @@ class TtBrowser(private val live: TtLiveController) {
         val withLogo = channels.any { it.logo != null }
         live.loadM3uLogos(channels) { refresh() }
         return channels.map { c ->
-            Row(c.name, null, image = { live.m3uLogos[c.url] }, hasImage = withLogo) {
+            Row(c.name, subtitleOf = { m3uSubtitle(c) }, image = { live.m3uLogos[c.url] }, hasImage = withLogo) {
                 live.playDirect(c, channels, listName)
                 close()
             }
@@ -309,8 +323,9 @@ class TtBrowser(private val live: TtLiveController) {
             image.visibility = if (r.hasImage) View.VISIBLE else View.GONE
             (texts.getChildAt(0) as TextView).text = r.title
             (texts.getChildAt(1) as TextView).apply {
-                text = r.subtitle
-                visibility = if (r.subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
+                val sub = r.subtitleOf?.invoke() ?: r.subtitle
+                text = sub
+                visibility = if (sub.isNullOrBlank()) View.GONE else View.VISIBLE
             }
             arrow.visibility = if (r.browsable) View.VISIBLE else View.GONE
             return row

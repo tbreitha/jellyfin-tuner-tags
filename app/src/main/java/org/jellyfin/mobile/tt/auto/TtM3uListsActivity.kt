@@ -147,7 +147,10 @@ class TtM3uListsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = runCatching { TtM3u.load(entry) }
             val text = result.fold(
-                onSuccess = { if (it.isEmpty()) "„${entry.name}“ gespeichert – aber keine Sender in der Liste gefunden." else "„${entry.name}“ gespeichert: ${it.size} Sender." },
+                onSuccess = {
+                    val epg = if (it.epgUrls.isEmpty()) "ohne EPG-Adresse" else "mit EPG"
+                    if (it.channels.isEmpty()) "„${entry.name}“ gespeichert – aber keine Sender in der Liste gefunden." else "„${entry.name}“ gespeichert: ${it.channels.size} Sender, $epg."
+                },
                 onFailure = { "„${entry.name}“ gespeichert – Liste ließ sich gerade nicht laden (${it.message ?: it.javaClass.simpleName})." },
             )
             Toast.makeText(this@TtM3uListsActivity, text, Toast.LENGTH_LONG).show()
