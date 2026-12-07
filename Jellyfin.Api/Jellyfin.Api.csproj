@@ -45,4 +45,9 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Tuner-Tags: Seite der Playlist-Werkstatt -->
+  <ItemGroup>
+    <EmbeddedResource Include="TtPlaylistWorkshop\index.html" />
+  </ItemGroup>
+
 </Project>

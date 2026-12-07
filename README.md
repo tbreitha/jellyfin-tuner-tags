@@ -43,6 +43,16 @@ Dazu gibt es die passende **Android-TV-App „Jellyfin TT“** für die Bedienun
 - Benutzereinstellungen gehen zwischen mehreren Geräten nicht mehr verloren.
 - Standard-Theme wird bei der Erstinstallation eingetragen (nur wenn noch kein eigenes Branding existiert).
 
+**Musik: Playlist-Werkstatt** (nach dem Add-on von Chello, MIT)
+- Eigene Seite „Playlist-Werkstatt“ in der Seitenleiste, Knopf **„Neue Playlist“** bei Musik/Playlists und
+  **„Playlist bearbeiten“** in einer geöffneten Musik-Playlist.
+- Suche beim Tippen über Künstler, Alben (mit Cover) und Titel; ein Tipp fügt einen Titel, ein ganzes Album oder alle
+  Titel eines Künstlers hinzu; Sortieren per Ziehen, Mischen, Gesamtdauer; vorhandene Listen öffnen, umbenennen, löschen.
+- **Import** von M3U/M3U8, CSV (z. B. Spotify-Export) oder Text „Künstler – Titel“, Abgleich mit der eigenen Bibliothek.
+- **Automatische Playlists** nach Regeln (Künstler, Alben, „Album enthält …“, Genres, Jahre, Favoriten, Sortierung, Anzahl),
+  neu befüllt durch die geplante Aufgabe „Automatische Playlists aktualisieren“ (Standard alle 6 Stunden).
+- Läuft komplett im Server mit den Rechten des jeweiligen Benutzers – kein Zusatzdienst, kein API-Schlüssel.
+
 ## Installation (Ubuntu)
 
 Voraussetzung: Ubuntu 22.04 oder neuer, amd64. Keine weiteren Paketquellen nötig.

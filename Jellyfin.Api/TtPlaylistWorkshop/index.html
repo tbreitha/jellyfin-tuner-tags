@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="de">
+<!-- Tuner-Tags: Playlist-Werkstatt – Oberfläche nach dem Add-on von Chello (MIT), API im Server unter /TtPlaylistWorkshop/api/… -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Playlist-Werkstatt</title>
+<meta name="theme-color" content="#101522">
+<style>
+:root{--bg:#0d111c;--feld:#151b2b;--feld2:#1c2438;--rand:#28324a;--text:#e6e9f2;--grau:#8a93a8;--akzent:#aa5cc3;--akzent2:#00a4dc;--gut:#3ecf8e;--warn:#f5a524;--rot:#ef5b5b}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--feld2);border:1px solid var(--rand);border-radius:9px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--akzent)}button.primaer{background:linear-gradient(135deg,var(--akzent),var(--akzent2));border:0;font-weight:600}
+button.klein{padding:3px 9px;font-size:13px}button.rund{width:32px;height:32px;padding:0;border-radius:50%;font-size:19px;line-height:1;flex:none}
+button.plus{background:transparent;border-color:var(--akzent);color:#e3b8f0}button.plus:hover{background:var(--akzent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+input,select{background:var(--feld);border:1px solid var(--rand);border-radius:9px;padding:8px 11px;outline:none}
+input:focus,select:focus{border-color:var(--akzent)}
+header{display:flex;gap:8px;align-items:center;padding:10px 14px;background:#101522;border-bottom:1px solid var(--rand);flex-wrap:wrap}
+header h1{font-size:17px;margin:0 8px 0 0;white-space:nowrap}header h1 span{color:var(--akzent)}
+#listenwahl{min-width:190px;max-width:260px}#name{flex:1;min-width:160px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;padding:12px;min-height:0}
+.spalte{background:var(--feld);border:1px solid var(--rand);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.kopf{padding:10px 12px;border-bottom:1px solid var(--rand);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kopf h2{font-size:15px;margin:0;flex:1}
+.inhalt{overflow:auto;padding:8px 10px;flex:1}
+#suche{width:100%;font-size:16px;padding:11px 14px}
+.gruppe{margin:6px 2px 12px}.gruppe h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--grau);margin:4px 2px 8px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{display:flex;align-items:center;gap:7px;background:var(--feld2);border:1px solid var(--rand);border-radius:22px;padding:3px 4px 3px 3px;cursor:pointer}
+.chip img,.chip .leer{width:30px;height:30px;border-radius:50%;object-fit:cover;background:#2a3350}
+.chip:hover{border-color:var(--akzent)}
+.alben{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:9px}
+.album{background:var(--feld2);border:1px solid var(--rand);border-radius:11px;overflow:hidden;cursor:pointer;position:relative}
+.album img,.album .leer{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#2a3350}
+.album .t{padding:6px 8px;font-size:13px}.album .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.album .t span{color:var(--grau);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.album button.rund{position:absolute;top:6px;right:6px;background:rgba(13,17,28,.8)}
+.zeile{display:flex;align-items:center;gap:9px;padding:5px 6px;border-radius:9px}
+.zeile:hover{background:var(--feld2)}.zeile img,.zeile .leer{width:40px;height:40px;border-radius:6px;object-fit:cover;flex:none;background:#2a3350}
+.zeile .t{flex:1;min-width:0}.zeile .t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zeile .t span{display:block;color:var(--grau);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zeile .d{color:var(--grau);font-size:12.5px;font-variant-numeric:tabular-nums}
+.zeile.drin .t b::after{content:" ✓";color:var(--gut)}
+#liste .zeile{cursor:grab;user-select:none}#liste .zeile.zieht{opacity:.35}#liste .zeile.ueber{box-shadow:0 -2px 0 var(--akzent) inset}
+.nr{width:24px;text-align:right;color:var(--grau);font-size:12px;flex:none;font-variant-numeric:tabular-nums}
+.griff{color:#4b5674;font-size:18px;flex:none;cursor:grab}
+.weg{background:transparent;border:0;color:var(--grau);font-size:18px;padding:2px 6px}.weg:hover{color:var(--rot)}
+.hoch{background:transparent;border:0;color:var(--grau);padding:2px 4px;display:none}
+.info{color:var(--grau);font-size:13px}
+.leerhinweis{color:var(--grau);text-align:center;padding:40px 18px;line-height:1.6}
+.aufklapp{background:#121828;border:1px solid var(--rand);border-radius:11px;margin:4px 0 12px;padding:6px}
+.aufklapp .kopfzeile{display:flex;align-items:center;gap:8px;padding:4px 6px 8px}.aufklapp .kopfzeile b{flex:1}
+/* Automatik */
+#auto{display:none;border-bottom:1px solid var(--rand);padding:10px 12px;background:#121828}
+#auto.an{display:block}
+#auto .reihe{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+#auto label{color:var(--grau);font-size:13px}
+#auto .chips .chip{padding:4px 6px 4px 11px;font-size:13px}
+#genres{display:flex;flex-wrap:wrap;gap:6px;max-height:84px;overflow:auto}
+.genre{font-size:12.5px;padding:4px 10px;border-radius:20px;background:var(--feld2);border:1px solid var(--rand);cursor:pointer}
+.genre.an{background:var(--akzent);border-color:var(--akzent)}
+.schalter{display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text)!important}
+.badge{font-size:11px;background:var(--akzent);border-radius:6px;padding:1px 6px;margin-left:6px}
+#imp{position:fixed;inset:0;z-index:20;background:rgba(5,8,15,.75);display:none;align-items:center;justify-content:center;padding:12px}
+#imp.an{display:flex}#imp .box{background:var(--feld);border:1px solid var(--rand);border-radius:16px;width:min(720px,100%);max-height:92vh;overflow:auto;padding:16px 18px}
+#imp h2{margin:0 0 4px;font-size:18px}#imp textarea{width:100%;min-height:150px;background:var(--bg);color:var(--text);border:1px solid var(--rand);border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,monospace}
+#ablage{border:2px dashed var(--rand);border-radius:12px;padding:18px;text-align:center;color:var(--grau);margin:10px 0;cursor:pointer}#ablage.ueber{border-color:var(--akzent);color:var(--text)}
+#impErg{margin-top:10px}#impErg .fehlt{max-height:180px;overflow:auto;background:var(--bg);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--grau)}
+.knopfreihe{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1f2a44;border:1px solid var(--akzent);padding:10px 18px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+#toast.zeig{opacity:1}
+#reiter{display:none}
+@media (max-width:820px){
+ main{grid-template-columns:1fr;padding:8px;gap:0}
+ .spalte{border-radius:12px}.spalte.versteckt{display:none}
+ #reiter{display:flex;gap:6px;padding:6px 8px 0}#reiter button{flex:1}#reiter button.an{border-color:var(--akzent);background:#2a2040}
+ header h1{display:none}#listenwahl{flex:1;max-width:none}
+ .hoch{display:inline-block}.griff{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎵 Playlist-<span>Werkstatt</span></h1>
+  <select id="listenwahl" title="Liste öffnen"></select>
+  <input id="name" placeholder="Name der Liste" maxlength="120">
+  <button id="impKnopf" title="Liste aus Datei oder Text importieren (M3U, CSV/Spotify, Text)">📥 Importieren</button>
+  <button id="autoKnopf" title="Liste automatisch nach Regeln füllen">⚙️ Automatisch</button>
+  <button id="speichern" class="primaer">💾 Speichern</button>
+  <button id="loeschen" title="Liste in Jellyfin löschen">🗑</button>
+  <button id="schliessen" title="Zurück zu Jellyfin" style="display:none">✕ Schließen</button>
+</header>
+<div id="reiter"><button data-r="suche" class="an">🔍 Suchen</button><button data-r="liste">📋 Liste <span id="reiterzahl"></span></button></div>
+<main>
+  <section class="spalte" id="spalteSuche">
+    <div class="kopf"><input id="suche" placeholder="Titel, Künstler oder Album suchen …" autocomplete="off" autofocus></div>
+    <div class="inhalt" id="treffer"><div class="leerhinweis">Einfach lostippen – Treffer erscheinen sofort.<br>
+      <b>+</b> fügt einen Titel hinzu · Tipp auf Album/Künstler zeigt die Titel · <b>+</b> am Album/Künstler fügt alles auf einmal hinzu.</div></div>
+  </section>
+  <section class="spalte" id="spalteListe">
+    <div class="kopf"><h2 id="listenkopf">Neue Liste</h2><span class="info" id="summe"></span>
+      <button class="klein" id="mischen" title="Reihenfolge mischen">🔀</button>
+      <button class="klein" id="leeren" title="Alle Titel entfernen">Leeren</button></div>
+    <div id="auto">
+      <div class="reihe"><label>Künstler</label><input id="kSuche" placeholder="Künstler hinzufügen …" style="flex:1;min-width:140px" list="kListe"><datalist id="kListe"></datalist></div>
+      <div class="chips" id="kGewaehlt" style="margin-bottom:8px"></div>
+      <div class="reihe"><label>Album enthält</label><input id="albumText" placeholder="z. B. Sing meinen Song – alle passenden Alben, auch künftige" style="flex:1;min-width:160px"></div>
+      <div class="reihe"><label>oder Alben</label><input id="aSuche" placeholder="bestimmtes Album hinzufügen …" style="flex:1;min-width:140px" list="aListe"><datalist id="aListe"></datalist></div>
+      <div class="chips" id="aGewaehlt" style="margin-bottom:8px"></div>
+      <div class="reihe" id="libReihe" style="display:none"><label>Bibliotheken</label><div id="libs" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
+      <div class="reihe"><label>Genres</label></div><div id="genres" style="margin-bottom:8px"></div>
+      <div class="reihe">
+        <label>Jahre</label><input id="jVon" type="number" placeholder="von" style="width:82px"><input id="jBis" type="number" placeholder="bis" style="width:82px">
+        <label class="schalter"><input type="checkbox" id="fav"> nur Favoriten ❤</label>
+      </div>
+      <div class="reihe">
+        <label>Sortierung</label><select id="sort">
+          <option value="zufall">Zufällig</option><option value="meistgehoert">Meistgehört</option><option value="neu">Zuletzt hinzugefügt</option>
+          <option value="zuletzt">Zuletzt gehört</option><option value="jahr">Nach Jahr/Album</option><option value="titel">Nach Album</option></select>
+        <label>Anzahl</label><input id="anzahl" type="number" value="100" min="1" max="2000" style="width:84px">
+        <button id="vorschau" class="klein">▶ Vorschau</button>
+      </div>
+      <div class="info">Die Vorschau aktualisiert sich bei jeder Änderung von selbst. Automatische Listen werden beim Speichern gefüllt und danach <b>alle 6 Stunden</b> neu erstellt (z. B. „Zufällig“ = jedes Mal neu gemischt). <span id="autoStatus"></span></div>
+    </div>
+    <div class="inhalt" id="liste"></div>
+  </section>
+</main>
+<div id="imp"><div class="box">
+  <h2>📥 Liste importieren</h2>
+  <div class="info">M3U/M3U8 (Winamp, VLC, foobar …), CSV (z. B. Spotify-Export über <i>Exportify</i> oder <i>TuneMyMusic</i>) oder einfach Text – eine Zeile pro Titel, „Künstler – Titel“.</div>
+  <div id="ablage">📄 Datei hierher ziehen oder <u>auswählen</u><input type="file" id="impDatei" accept=".m3u,.m3u8,.csv,.txt,.tsv" hidden></div>
+  <textarea id="impText" placeholder="… oder hier einfügen:&#10;Queen – Bohemian Rhapsody&#10;Adele – Hello"></textarea>
+  <div id="impErg"></div>
+  <div class="knopfreihe"><button id="impZu">Abbrechen</button><button id="impLos" class="primaer">🔎 Abgleichen</button></div>
+</div></div>
+<div id="toast"></div>
+<script>
+// Pfade relativ zur Seite (funktioniert auch mit Basis-URL): BASIS = …/TtPlaylistWorkshop/, ROOT = Jellyfin-Wurzel
+const BASIS=location.pathname.replace(/\/?$/,'/'),ROOT=BASIS.replace(/TtPlaylistWorkshop\/$/i,'');
+const $=s=>document.querySelector(s), el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const zeit=s=>{s=Math.round(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
+const bild=(id,h=80,klasse='')=>id?`<img loading="lazy" class="${klasse}" src="${ROOT}Items/${id}/Images/Primary?maxHeight=${h}&quality=85" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'leer'}))">`:'<div class="leer"></div>';
+// ---------- Anmeldung: Jellyfin-Token (aus dem Jellyfin-Fenster bzw. der Jellyfin-Anmeldung im Browser) ----------
+const TOKEN=new Promise(fertig=>{
+  try{const a=window.parent!==window&&window.parent.ApiClient;if(a&&a.accessToken())return fertig(a.accessToken())}catch(e){}
+  window.addEventListener('message',e=>{if(e.source===window.parent&&e.data&&e.data.werkstatt&&e.data.typ==='token')fertig(e.data.token)});
+  try{const c=JSON.parse(localStorage.getItem('jellyfin_credentials')||'{}');const s=(c.Servers||[]).find(x=>x.AccessToken);if(s&&window.parent===window)return fertig(s.AccessToken)}catch(e){}
+  setTimeout(()=>{if(!window.__tok){document.body.innerHTML='<div class="leerhinweis" style="padding:80px 20px">🔒 Bitte zuerst in <a style="color:#c792ea" href="'+ROOT+'web/" target="_top">Jellyfin anmelden</a> und die Werkstatt dort über „＋ Neue Playlist“ öffnen.</div>'}},6000);
+}).then(t=>window.__tok=t);
+async function api(pfad,opt={}){const tok=await TOKEN;const r=await fetch(BASIS+pfad,{...opt,headers:{'Content-Type':'application/json','Authorization':'MediaBrowser Token="'+tok+'"'}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.fehler||r.status);return d}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('zeig');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('zeig'),2200)}
+
+let st={id:null,name:'',titel:[],geaendert:false,auto:true,regel:{kuenstler:[],genres:[]}};   // neue Liste = automatisch
+const ids=()=>new Set(st.titel.map(t=>t.id));
+
+// ---------- Liste ----------
+function zeichneListe(){
+  const box=$('#liste');box.innerHTML='';
+  $('#listenkopf').innerHTML=esc(st.name||'Neue Liste')+(st.auto?'<span class="badge">automatisch</span>':'')+(st.geaendert?' <span style="color:var(--warn)">●</span>':'');
+  const dauer=st.titel.reduce((a,t)=>a+t.dauer,0);
+  $('#summe').textContent=st.titel.length?`${st.titel.length} Titel · ${zeit(dauer)}`:'';
+  $('#reiterzahl').textContent=st.titel.length?`(${st.titel.length})`:'';
+  if(!st.titel.length){box.innerHTML=`<div class="leerhinweis">${st.auto?'Regeln oben einstellen – z. B. bei „Album enthält“ tippen – die Titel erscheinen sofort.':'Noch leer – links suchen und mit <b>+</b> hinzufügen.'}</div>`;return}
+  st.titel.forEach((t,i)=>{
+    const z=el('div','zeile');z.draggable=!st.auto;z.dataset.i=i;
+    z.innerHTML=`<span class="griff">⋮⋮</span><span class="nr">${i+1}</span>${bild(t.bild)}<div class="t"><b>${esc(t.name)}</b><span>${esc(t.kuenstler)}${t.album?' · '+esc(t.album):''}</span></div><span class="d">${zeit(t.dauer)}</span>${st.auto?'':'<button class="hoch" title="nach oben">▲</button><button class="weg" title="entfernen">✕</button>'}`;
+    if(!st.auto){
+      z.querySelector('.weg').onclick=()=>{st.titel.splice(i,1);aendern()};
+      z.querySelector('.hoch').onclick=()=>{if(i>0){[st.titel[i-1],st.titel[i]]=[st.titel[i],st.titel[i-1]];aendern()}};
+      z.ondragstart=e=>{z.classList.add('zieht');e.dataTransfer.setData('text/plain',i)};
+      z.ondragend=()=>z.classList.remove('zieht');
+      z.ondragover=e=>{e.preventDefault();z.classList.add('ueber')};
+      z.ondragleave=()=>z.classList.remove('ueber');
+      z.ondrop=e=>{e.preventDefault();const von=+e.dataTransfer.getData('text/plain'),nach=i;if(von===nach)return;const [x]=st.titel.splice(von,1);st.titel.splice(von<nach?nach-1:nach,0,x);aendern()};
+    }
+    box.appendChild(z)});
+  // Ende-Ziel fürs Ziehen
+  const ende=el('div','zeile','<span class="info" style="padding:6px 34px">↓ hierher ziehen = ans Ende</span>');
+  ende.ondragover=e=>{e.preventDefault();ende.classList.add('ueber')};ende.ondragleave=()=>ende.classList.remove('ueber');
+  ende.ondrop=e=>{e.preventDefault();const von=+e.dataTransfer.getData('text/plain');const [x]=st.titel.splice(von,1);st.titel.push(x);aendern()};
+  if(!st.auto)box.appendChild(ende);
+}
+function aendern(){st.geaendert=true;zeichneListe();markiereTreffer()}
+function hinzu(liste){
+  if(st.auto){toast('Automatische Liste – Titel kommen aus den Regeln');return}
+  const da=ids();const neu=liste.filter(t=>!da.has(t.id));
+  st.titel.push(...neu);aendern();
+  toast(neu.length===liste.length?`${neu.length} hinzugefügt`:`${neu.length} hinzugefügt, ${liste.length-neu.length} waren schon drin`);
+}
+
+// ---------- Suche ----------
+let sucheNr=0,letzte=null;
+async function suchen(){
+  const text=$('#suche').value.trim(),nr=++sucheNr,box=$('#treffer');
+  if(!text){return}
+  let d;try{d=await api('api/suche?q='+encodeURIComponent(text))}catch(e){box.innerHTML=`<div class="leerhinweis">Fehler: ${esc(e.message)}</div>`;return}
+  if(nr!==sucheNr)return;letzte=d;box.innerHTML='';
+  if(!d.kuenstler.length&&!d.alben.length&&!d.titel.length){box.innerHTML='<div class="leerhinweis">Nichts gefunden.</div>';return}
+  if(d.kuenstler.length){const g=el('div','gruppe','<h3>Künstler</h3>'),c=el('div','chips');
+    d.kuenstler.forEach(k=>{const ch=el('div','chip',`${bild(k.bild,60)}<span>${esc(k.name)}</span><button class="rund plus klein" title="alle Titel hinzufügen">+</button>`);
+      ch.onclick=e=>{if(e.target.tagName==='BUTTON')return;aufklappen('kuenstler',k.id,k.name,g)};
+      ch.querySelector('button').onclick=async e=>{e.stopPropagation();hinzu(await api(`api/titel?art=kuenstler&id=${k.id}`))};c.appendChild(ch)});
+    g.appendChild(c);box.appendChild(g)}
+  if(d.alben.length){const g=el('div','gruppe','<h3>Alben</h3>'),c=el('div','alben');
+    d.alben.forEach(a=>{const k=el('div','album',`${bild(a.bild,240)}<button class="rund plus" title="ganzes Album hinzufügen">+</button><div class="t"><b>${esc(a.name)}</b><span>${esc(a.kuenstler)}${a.jahr?' · '+a.jahr:''}</span></div>`);
+      k.onclick=e=>{if(e.target.tagName==='BUTTON')return;aufklappen('album',a.id,a.name,g)};
+      k.querySelector('button').onclick=async e=>{e.stopPropagation();hinzu(await api(`api/titel?art=album&id=${a.id}`))};c.appendChild(k)});
+    g.appendChild(c);box.appendChild(g)}
+  if(d.titel.length){const g=el('div','gruppe',`<h3>Titel <button class="klein" style="margin-left:8px">alle ${d.titel.length} hinzufügen</button></h3>`);
+    g.querySelector('h3 button').onclick=()=>hinzu(d.titel);
+    d.titel.forEach(t=>g.appendChild(titelZeile(t)));box.appendChild(g)}
+  markiereTreffer();
+}
+function titelZeile(t){const z=el('div','zeile');z.dataset.id=t.id;
+  z.innerHTML=`${bild(t.bild)}<div class="t"><b>${esc(t.name)}</b><span>${esc(t.kuenstler)}${t.album?' · '+esc(t.album):''}${t.jahr?' · '+t.jahr:''}</span></div><span class="d">${zeit(t.dauer)}</span><button class="rund plus" title="hinzufügen">+</button>`;
+  z.querySelector('button').onclick=()=>hinzu([t]);return z}
+async function aufklappen(art,id,name,nach){
+  document.querySelectorAll('.aufklapp').forEach(x=>x.remove());
+  const box=el('div','aufklapp',`<div class="kopfzeile"><b>${art==='album'?'💿':'🎤'} ${esc(name)}</b><button class="klein plus">alle hinzufügen</button><button class="klein">✕</button></div><div class="info" style="padding:6px">lädt …</div>`);
+  nach.insertAdjacentElement('afterend',box);
+  const t=await api(`api/titel?art=${art}&id=${id}`);box.querySelector('.info').remove();
+  box.querySelector('.plus').onclick=()=>hinzu(t);box.querySelectorAll('.kopfzeile button')[1].onclick=()=>box.remove();
+  t.forEach(x=>box.appendChild(titelZeile(x)));markiereTreffer();box.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function markiereTreffer(){const da=ids();document.querySelectorAll('#treffer .zeile[data-id]').forEach(z=>z.classList.toggle('drin',da.has(z.dataset.id)))}
+let warte;$('#suche').addEventListener('input',()=>{clearTimeout(warte);warte=setTimeout(suchen,220)});
+
+// ---------- Listen laden/speichern ----------
+async function ladeListen(wahl){
+  const l=await api('api/listen');const s=$('#listenwahl');
+  s.innerHTML='<option value="">➕ Neue Liste</option>'+l.map(x=>`<option value="${x.id}">${x.auto?'⚙️ ':'🎵 '}${esc(x.name)} (${x.anzahl??0})</option>`).join('');
+  s.value=wahl||'';
+}
+async function oeffne(id){
+  if(st.geaendert&&!confirm('Ungespeicherte Änderungen verwerfen?')){$('#listenwahl').value=st.id||'';return}
+  if(!id){st={id:null,name:'',titel:[],geaendert:false,auto:true,regel:{kuenstler:[],genres:[]}}}
+  else{const d=await api('api/liste/'+id);st={id,name:d.name,titel:d.titel,geaendert:false,auto:!!d.regel,regel:d.regel||{kuenstler:[],genres:[]}}}
+  $('#name').value=st.name;zeigeAuto();zeichneListe();markiereTreffer();
+}
+$('#listenwahl').onchange=e=>oeffne(e.target.value);
+$('#name').oninput=e=>{st.name=e.target.value;st.geaendert=true;zeichneListe()};
+$('#speichern').onclick=async()=>{
+  const name=$('#name').value.trim();if(!name){$('#name').focus();toast('Bitte einen Namen eingeben');return}
+  const b=$('#speichern');b.disabled=true;b.textContent='💾 …';
+  try{if(st.auto){leseRegel();st.titel=await api('api/vorschau',{method:'POST',body:JSON.stringify(st.regel)})}
+    const r=await api('api/speichern',{method:'POST',body:JSON.stringify({id:st.id,name,ids:st.titel.map(t=>t.id),regel:st.auto?st.regel:null})});
+    st.id=r.id;st.name=name;st.geaendert=false;await ladeListen(st.id);zeichneListe();toast('✓ In Jellyfin gespeichert');melde({typ:'gespeichert',id:st.id})}
+  catch(e){toast('Fehler: '+e.message)}finally{b.disabled=false;b.textContent='💾 Speichern'}
+};
+$('#loeschen').onclick=async()=>{if(!st.id){oeffne('');return}if(!confirm(`Liste „${st.name}“ in Jellyfin löschen?`))return;
+  await api('api/liste/'+st.id,{method:'DELETE'});melde({typ:'geloescht',id:st.id});st.geaendert=false;await ladeListen();oeffne('');toast('Liste gelöscht')};
+$('#leeren').onclick=()=>{if(st.titel.length&&confirm('Alle Titel aus der Liste entfernen?')){st.titel=[];aendern()}};
+$('#mischen').onclick=()=>{for(let i=st.titel.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[st.titel[i],st.titel[j]]=[st.titel[j],st.titel[i]]}aendern()};
+
+// ---------- Automatik ----------
+let alleGenres=[];
+function zeigeAuto(){
+  if(st.auto&&!alleGenres.length)api('api/genres').then(g=>{alleGenres=g;zeichneRegelChips()}).catch(()=>{});
+  $('#auto').classList.toggle('an',st.auto);$('#autoKnopf').style.borderColor=st.auto?'var(--akzent)':'';
+  $('#mischen').disabled=$('#leeren').disabled=st.auto;
+  const r=st.regel||{};$('#albumText').value=r.album_text||'';$('#jVon').value=r.jahr_von||'';$('#jBis').value=r.jahr_bis||'';$('#fav').checked=!!r.favoriten;
+  $('#sort').value=r.sortierung||'zufall';$('#anzahl').value=r.anzahl||100;zeichneRegelChips();if(typeof zeichneLibs==='function')zeichneLibs();
+}
+function zeichneRegelChips(){
+  const k=$('#kGewaehlt');k.innerHTML='';(st.regel.kuenstler||[]).forEach((x,i)=>{const c=el('div','chip',`<span>${esc(x.name)}</span><button class="weg">✕</button>`);
+    c.querySelector('button').onclick=()=>{st.regel.kuenstler.splice(i,1);zeichneRegelChips();autoVorschau()};k.appendChild(c)});
+  const ag=$('#aGewaehlt');ag.innerHTML='';(st.regel.alben||[]).forEach((x,i)=>{const c=el('div','chip',`<span>💿 ${esc(x.name)}</span><button class="weg">✕</button>`);
+    c.querySelector('button').onclick=()=>{st.regel.alben.splice(i,1);zeichneRegelChips();autoVorschau()};ag.appendChild(c)});
+  $('#genres').innerHTML='';alleGenres.forEach(g=>{const b=el('span','genre'+((st.regel.genres||[]).includes(g)?' an':''),esc(g));
+    b.onclick=()=>{const l=st.regel.genres||(st.regel.genres=[]);const i=l.indexOf(g);i<0?l.push(g):l.splice(i,1);b.classList.toggle('an');autoVorschau()};$('#genres').appendChild(b)});
+}
+function leseRegel(){Object.assign(st.regel,{album_text:$('#albumText').value.trim()||null,jahr_von:$('#jVon').value||null,jahr_bis:$('#jBis').value||null,favoriten:$('#fav').checked,sortierung:$('#sort').value,anzahl:+$('#anzahl').value||100})}
+$('#autoKnopf').onclick=async()=>{
+  if(!st.auto&&st.titel.length&&!confirm('Als automatische Liste werden die Titel aus den Regeln erzeugt – die jetzige Auswahl wird ersetzt. Weiter?'))return;
+  st.auto=!st.auto;st.geaendert=true;if(st.auto&&!alleGenres.length)alleGenres=await api('api/genres');
+  if(!st.regel)st.regel={kuenstler:[],genres:[]};zeigeAuto();zeichneListe();
+  if(innerWidth<=820)wechsle('liste');
+};
+let kWarte,kTreffer=[];
+$('#kSuche').addEventListener('input',e=>{const v=e.target.value;const t=kTreffer.find(x=>x.name===v);
+  if(t){(st.regel.kuenstler||(st.regel.kuenstler=[])).some(x=>x.id===t.id)||st.regel.kuenstler.push(t);e.target.value='';zeichneRegelChips();autoVorschau();return}
+  clearTimeout(kWarte);kWarte=setTimeout(async()=>{kTreffer=await api('api/kuenstler?q='+encodeURIComponent(v));$('#kListe').innerHTML=kTreffer.map(x=>`<option value="${esc(x.name)}">`).join('')},200)});
+let aWarte,aTreffer=[];
+$('#aSuche').addEventListener('input',e=>{const v=e.target.value;const t=aTreffer.find(x=>x.name===v);
+  if(t){(st.regel.alben||(st.regel.alben=[])).some(x=>x.id===t.id)||st.regel.alben.push(t);e.target.value='';zeichneRegelChips();autoVorschau();return}
+  clearTimeout(aWarte);aWarte=setTimeout(async()=>{aTreffer=await api('api/alben?q='+encodeURIComponent(v));$('#aListe').innerHTML=aTreffer.map(x=>`<option value="${esc(x.name)}">`).join('')},200)});
+$('#albumText').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(vWarte);vorschau(false)}});
+let vNr=0,vWarte;
+async function vorschau(leise){leseRegel();const nr=++vNr;$('#vorschau').textContent='⏳ …';
+  try{const t=await api('api/vorschau',{method:'POST',body:JSON.stringify(st.regel)});if(nr!==vNr)return;
+    st.titel=t;st.geaendert=true;zeichneListe();if(!leise)toast(`${t.length} Titel nach den Regeln`)}
+  catch(e){if(nr===vNr)toast('Fehler: '+e.message)}finally{if(nr===vNr)$('#vorschau').textContent='▶ Vorschau'}}
+function autoVorschau(){if(!st.auto)return;clearTimeout(vWarte);vWarte=setTimeout(()=>vorschau(true),450)}
+$('#vorschau').onclick=()=>vorschau(false);
+['#albumText','#jVon','#jBis','#anzahl'].forEach(s=>$(s).addEventListener('input',autoVorschau));
+['#fav','#sort'].forEach(s=>$(s).addEventListener('change',autoVorschau));
+
+// ---------- Import ----------
+let impDateiname='',impTreffer=null;
+function impZeige(an){$('#imp').classList.toggle('an',an);if(an){$('#impErg').innerHTML='';impTreffer=null;$('#impLos').textContent='🔎 Abgleichen'}}
+$('#impKnopf').onclick=()=>impZeige(true);$('#impZu').onclick=()=>impZeige(false);
+$('#imp').addEventListener('click',e=>{if(e.target.id==='imp')impZeige(false)});
+async function leseDatei(f){const b=new Uint8Array(await f.arrayBuffer());let s;
+  try{s=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){s=new TextDecoder('windows-1252').decode(b)}   // alte M3U oft Windows-Kodierung
+  impDateiname=f.name;$('#impText').value=s;$('#impErg').innerHTML=`<div class="info">📄 ${esc(f.name)} geladen – ${s.split(/\n/).filter(x=>x.trim()).length} Zeilen</div>`;impTreffer=null;$('#impLos').textContent='🔎 Abgleichen'}
+$('#ablage').onclick=()=>$('#impDatei').click();$('#impDatei').onchange=e=>{if(e.target.files[0])leseDatei(e.target.files[0])};
+['dragover','dragenter'].forEach(ev=>$('#ablage').addEventListener(ev,e=>{e.preventDefault();$('#ablage').classList.add('ueber')}));
+['dragleave','drop'].forEach(ev=>$('#ablage').addEventListener(ev,e=>{e.preventDefault();$('#ablage').classList.remove('ueber')}));
+$('#ablage').addEventListener('drop',e=>{if(e.dataTransfer.files[0])leseDatei(e.dataTransfer.files[0])});
+$('#impText').addEventListener('input',()=>{impTreffer=null;$('#impLos').textContent='🔎 Abgleichen'});
+$('#impLos').onclick=async()=>{
+  if(impTreffer){   // zweiter Klick: übernehmen
+    if(st.auto){st.auto=false;zeigeAuto()}
+    const da=ids(),neu=impTreffer.filter(t=>!da.has(t.id));st.titel.push(...neu);
+    if(!$('#name').value.trim()&&impDateiname){st.name=impDateiname.replace(/\.[a-z0-9]+$/i,'');$('#name').value=st.name}
+    aendern();impZeige(false);if(innerWidth<=820)wechsle('liste');toast(`${neu.length} Titel übernommen – Namen prüfen und speichern`);return}
+  const text=$('#impText').value;if(!text.trim()){toast('Bitte Datei wählen oder Text einfügen');return}
+  const b=$('#impLos');b.disabled=true;b.textContent='⏳ gleiche ab …';
+  try{const r=await api('api/import',{method:'POST',body:JSON.stringify({text,dateiname:impDateiname})});impTreffer=r.gefunden;
+    $('#impErg').innerHTML=`<p><b style="color:var(--gut)">✓ ${r.gefunden.length}</b> von ${r.zeilen} Titeln in deiner Bibliothek gefunden${r.fehlt.length?` · <b style="color:var(--warn)">${r.fehlt.length} nicht gefunden</b>`:''}</p>`+
+      (r.fehlt.length?`<details><summary class="info">nicht gefundene anzeigen</summary><div class="fehlt">${r.fehlt.map(esc).join('<br>')}</div></details>`:'');
+    b.textContent=r.gefunden.length?`➕ ${r.gefunden.length} Titel übernehmen`:'🔎 Abgleichen';if(!r.gefunden.length)impTreffer=null}
+  catch(e){toast('Fehler: '+e.message);b.textContent='🔎 Abgleichen'}finally{b.disabled=false}};
+
+// ---------- Bibliotheken (nur bei mehreren Musikbibliotheken sichtbar) ----------
+let alleLibs=[];
+function zeichneLibs(){if(alleLibs.length<2){$('#libReihe').style.display='none';return}$('#libReihe').style.display='';
+  const gew=st.regel.bibliotheken||[];$('#libs').innerHTML='';
+  alleLibs.forEach(l=>{const b=el('span','genre'+(!gew.length||gew.includes(l.id)?' an':''),'📚 '+esc(l.name));
+    b.onclick=()=>{let g=st.regel.bibliotheken&&st.regel.bibliotheken.length?[...st.regel.bibliotheken]:alleLibs.map(x=>x.id);
+      g=g.includes(l.id)?g.filter(x=>x!==l.id):[...g,l.id];if(!g.length)return toast('Mindestens eine Bibliothek');
+      st.regel.bibliotheken=g.length===alleLibs.length?[]:g;zeichneLibs();autoVorschau()};$('#libs').appendChild(b)})}
+api('api/bibliotheken').then(l=>{alleLibs=l;zeichneLibs()}).catch(()=>{});
+
+// ---------- Handy-Reiter ----------
+function wechsle(r){document.querySelectorAll('#reiter button').forEach(b=>b.classList.toggle('an',b.dataset.r===r));
+  $('#spalteSuche').classList.toggle('versteckt',r!=='suche');$('#spalteListe').classList.toggle('versteckt',r!=='liste')}
+document.querySelectorAll('#reiter button').forEach(b=>b.onclick=()=>wechsle(b.dataset.r));
+if(innerWidth<=820)wechsle(st.auto?'liste':'suche');
+window.addEventListener('beforeunload',e=>{if(st.geaendert){e.preventDefault();e.returnValue=''}});
+api('api/status').then(s=>{if(s.auto_letzter_lauf)$('#autoStatus').textContent=`Letzter Lauf: ${s.auto_letzter_lauf} – ${s.auto_meldung}`}).catch(()=>{});
+zeigeAuto();zeichneListe();ladeListen().catch(e=>toast('Jellyfin nicht erreichbar: '+e.message));
+const startQ=new URLSearchParams(location.search).get('q');if(startQ){$('#suche').value=startQ;suchen()}
+const PAR=new URLSearchParams(location.search),EINGEBETTET=PAR.get('eingebettet')==='1'&&window.parent!==window;
+function melde(m){if(EINGEBETTET)window.parent.postMessage({werkstatt:true,...m},'*')}
+if(EINGEBETTET){$('#schliessen').style.display='';$('#schliessen').onclick=()=>{if(st.geaendert&&!confirm('Ungespeicherte Änderungen verwerfen?'))return;st.geaendert=false;melde({typ:'schliessen'})}}
+if(PAR.get('liste'))ladeListen(PAR.get('liste')).then(()=>oeffne(PAR.get('liste')));
+melde({typ:'bereit'});
+</script>
+</body>
+</html>
