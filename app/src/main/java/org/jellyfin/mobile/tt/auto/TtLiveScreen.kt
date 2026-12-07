@@ -41,22 +41,25 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     fun setAudioOffset(ms: Int) = live.setAudioOffset(ms)
     fun replay() = live.replay()
     fun loadLogos(channels: List<BaseItemDto>, onLoaded: () -> Unit) = live.loadLogos(channels, onLoaded)
+    val driveLock get() = live.driveLock
+    fun toggleDriveLock() = live.toggleDriveLock()
 
     init {
         lifecycle.addObserver(this)
         live.onChanged = { invalidate() }
+        live.onDriveLockChanged = { on -> if (on) watchSpeed() else stopSpeed() }
     }
 
     override fun onCreate(owner: LifecycleOwner) {
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(live.renderer)
-        watchSpeed()
+        if (live.driveLock) watchSpeed()
         live.start()
     }
 
     override fun onStart(owner: LifecycleOwner) = live.resume()
 
     override fun onDestroy(owner: LifecycleOwner) {
-        runCatching { hardware?.carInfo?.removeSpeedListener(speedListener) }
+        stopSpeed()
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(null)
         live.release()
     }
@@ -69,8 +72,15 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
         live.setMoving((value.value ?: 0f) > MOVING_MS)
     }
 
+    private fun stopSpeed() {
+        runCatching { hardware?.carInfo?.removeSpeedListener(speedListener) }
+        hardware = null
+    }
+
     private fun watchSpeed() {
+        if (hardware != null) return
         fun listen() {
+            if (hardware != null) return
             runCatching {
                 val hw = carContext.getCarService(CarHardwareManager::class.java)
                 hardware = hw

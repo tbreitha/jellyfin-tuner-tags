@@ -28,6 +28,7 @@ import org.jellyfin.mobile.app.AppPreferences
 import org.jellyfin.mobile.app.StorageManager
 import org.jellyfin.mobile.databinding.FragmentSettingsBinding
 import org.jellyfin.mobile.downloads.DownloadMethod
+import org.jellyfin.mobile.tt.auto.TtLiveController
 import org.jellyfin.mobile.tt.auto.TtLiveTv
 import org.jellyfin.mobile.utils.BackPressInterceptor
 import org.jellyfin.mobile.utils.Constants
@@ -54,10 +55,10 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         }
     }
 
-    // Tuner-Tags: Standort für Android Auto (geteilter Bildschirm: Bild nur im Stand, Fahrt per GPS)
+    // Tuner-Tags: Fahrt-Sperre eingeschaltet -> „Live TV + Karte“ erkennt die Fahrt per GPS und braucht den genauen Standort
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // kein genauer Standort (abgelehnt, nur „ungefähr“ oder Dialog gesperrt): App-Einstellungen öffnen
-        if (requireContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (!hasFineLocation()) {
             runCatching {
                 startActivity(
                     Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
@@ -65,34 +66,10 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 )
             }
         }
-        if (::autoLocationPreference.isInitialized) {
-            autoLocationPreference.summary = autoLocationSummary()
-            autoLocationPreference.requestRebindAndHighlight()
-        }
-    }
-    private lateinit var autoLocationPreference: Preference
-
-    // nach Rückkehr aus den App-Einstellungen den Stand neu anzeigen
-    override fun onResume() {
-        super.onResume()
-        if (::autoLocationPreference.isInitialized) {
-            autoLocationPreference.summary = autoLocationSummary()
-            autoLocationPreference.requestRebind()
-        }
     }
 
-    private fun autoLocationSummary(): String {
-        val ctx = requireContext()
-        fun has(p: String) = ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        return when {
-            has(android.Manifest.permission.ACCESS_FINE_LOCATION) ->
-                "Erlaubt – in „Live TV + Karte“ wird das Bild während der Fahrt ausgeblendet."
-            has(android.Manifest.permission.ACCESS_COARSE_LOCATION) ->
-                "Nur ungefährer Standort erlaubt – das reicht nicht. Tippen und unter Berechtigungen → Standort „Genauen Standort verwenden“ einschalten."
-            else ->
-                "Nötig für „Live TV + Karte“: daran erkennt die App, ob das Auto fährt (dann nur Ton). Tippen zum Erlauben."
-        }
-    }
+    private fun hasFineLocation() =
+        requireContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private val settingsAdapter: PreferencesAdapter by lazy { PreferencesAdapter(buildSettingsScreen()) }
     private lateinit var startLandscapeVideoInLandscapePreference: CheckBoxPreference
@@ -298,6 +275,28 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         categoryHeader(PREF_CATEGORY_ANDROID_AUTO) {
             title = "Android Auto"
         }
+        checkBox(TtLiveController.PREF_DRIVE_LOCK) {
+            title = "Fahrt-Sperre (Bild nur im Stand)"
+            summary = "Aus – das Bild läuft auch während der Fahrt. Nur für Beifahrer und Mitfahrer hinten; " +
+                "der Fahrer darf während der Fahrt kein Video sehen (§ 23 Abs. 1a StVO)."
+            summaryOn = "An – während der Fahrt nur Ton, das Bild kommt im Stand zurück. " +
+                "„Live TV + Karte“ erkennt die Fahrt per GPS und braucht dafür den genauen Standort."
+            defaultValue = false
+            defaultOnCheckedChange { checked ->
+                if (checked && !hasFineLocation()) {
+                    locationPermission.launch(
+                        arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
+                    )
+                }
+                if (!checked) {
+                    android.app.AlertDialog.Builder(requireContext())
+                        .setTitle("Fahrt-Sperre ausgeschaltet")
+                        .setMessage(TtLiveController.LOCK_OFF)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+        }
         seekBar(TtLiveTv.PREF_AUDIO_OFFSET) {
             title = "Ton-Versatz im Auto"
             summary = "Kommt der Ton im Auto zu spät, einen negativen Wert wählen (Ton früher). Gilt für alle Sender."
@@ -328,16 +327,6 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 startActivity(
                     Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
                         .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
-                )
-                false
-            }
-        }
-        autoLocationPreference = pref(PREF_TT_AUTO_LOCATION) {
-            title = "Standort für den geteilten Bildschirm"
-            summary = autoLocationSummary()
-            onClick {
-                locationPermission.launch(
-                    arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
                 )
                 false
             }
@@ -386,7 +375,6 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_CATEGORY_VIDEO_PLAYER = "pref_category_video"
         const val PREF_CATEGORY_DOWNLOADS = "pref_category_downloads"
         const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
-        const val PREF_TT_AUTO_LOCATION = "pref_tt_auto_location"
         const val PREF_TT_YOUTUBE_LOGIN = "pref_tt_youtube_login"
         const val PREF_TT_YOUTUBE_LOGOUT = "pref_tt_youtube_logout"
     }

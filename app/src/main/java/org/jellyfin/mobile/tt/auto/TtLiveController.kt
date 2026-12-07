@@ -83,6 +83,22 @@ class TtLiveController(private val context: Context, private val where: String) 
     private val prefs = context.getSharedPreferences("tt_auto", Context.MODE_PRIVATE)
     private var surfaceInfoSent = false
 
+    /**
+     * Fahrt-Sperre (Bild während der Fahrt aus, nur Ton). Gespeichert, gilt für beide Einstiege.
+     * Standard aus: die App ist für Beifahrer und Kinder hinten gedacht. Liegt bei den App-Einstellungen
+     * (auch am Handy unter Einstellungen → Android Auto umschaltbar).
+     */
+    val driveLock: Boolean get() = appPrefs.getBoolean(PREF_DRIVE_LOCK, false)
+    private val appPrefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+    private var lastDriveLock = driveLock
+
+    /** Fahrt-Sperre umgeschaltet: Fahrterkennung (GPS/Geschwindigkeit) starten bzw. beenden. */
+    var onDriveLockChanged: (Boolean) -> Unit = {}
+
+    // letzter Stand der Fahrterkennung (wirkt nur bei eingeschalteter Sperre)
+    private var sensorMoving = false
+    private var sensorMessage = DRIVING
+
     init {
         renderer.scaleMode = prefs.getInt(KEY_SCALE, 0)
         // Größe der Auto-Anzeige einmal an den Server melden (Protokolle) – für die Fehlersuche ohne Auto
@@ -209,6 +225,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Ansicht wieder sichtbar: war sie von der anderen Variante angehalten, Sender fortsetzen. */
     fun resume() {
+        syncDriveLock()
         takenOverMedia?.let { (item, ticks) ->
             takenOverMedia = null
             playMedia(item, queue.ifEmpty { listOf(item) }, ticks)
@@ -457,8 +474,35 @@ class TtLiveController(private val context: Context, private val where: String) 
         scope.launch { TtCrashReport.info(api, where, text) }
     }
 
-    /** Fahrt erkannt/beendet: während der Fahrt nur Ton. */
+    /** Fahrt-Sperre ein-/ausschalten; beim Ausschalten deutlicher Hinweis auf die Rechtslage. */
+    fun toggleDriveLock() {
+        appPrefs.edit().putBoolean(PREF_DRIVE_LOCK, !driveLock).apply()
+        syncDriveLock()
+    }
+
+    /** Fahrt-Sperre wurde geändert (hier oder am Handy): übernehmen und Hinweis zeigen. */
+    fun syncDriveLock() {
+        val on = driveLock
+        if (on == lastDriveLock) return
+        lastDriveLock = on
+        if (!on) sensorMoving = false
+        applyMoving()
+        renderer.flash(if (on) LOCK_ON else LOCK_OFF, LOCK_MESSAGE_MS)
+        Timber.i("Fahrt-Sperre %s (%s)", if (on) "an" else "aus", where)
+        onDriveLockChanged(on)
+        onChanged()
+    }
+
+    /** Fahrt erkannt/beendet: während der Fahrt nur Ton (nur bei eingeschalteter Fahrt-Sperre). */
     fun setMoving(nowMoving: Boolean, message: String = DRIVING) {
+        sensorMoving = nowMoving
+        sensorMessage = message
+        applyMoving()
+    }
+
+    private fun applyMoving() {
+        val nowMoving = driveLock && sensorMoving
+        val message = sensorMessage
         if (nowMoving == moving && (!nowMoving || message == movingMessage)) return
         moving = nowMoving
         movingMessage = message
@@ -476,6 +520,12 @@ class TtLiveController(private val context: Context, private val where: String) 
         private const val RESTART_MS = 5_000L
         private const val COVER_HEIGHT = 600
         private val SCALE_NAMES = listOf("Bild einpassen", "Bild füllen (Ränder abgeschnitten)", "Bild strecken")
+        const val PREF_DRIVE_LOCK = "pref_tt_drive_lock"
+        private const val LOCK_MESSAGE_MS = 6_000L // Hinweis ca. 6 s, dann wieder aus
+        private const val LOCK_ON = "Fahrt-Sperre AN\nWährend der Fahrt nur Ton."
+        const val LOCK_OFF = "Fahrt-Sperre AUS – Bild auch während der Fahrt.\n" +
+            "Nur für Beifahrer und Mitfahrer hinten!\n" +
+            "In Deutschland darf der Fahrer während der Fahrt kein Video sehen (§ 23 Abs. 1a StVO)."
         const val DRIVING = "Während der Fahrt nur Ton – das Bild kommt im Stand zurück."
 
         // Variante, die gerade spielt

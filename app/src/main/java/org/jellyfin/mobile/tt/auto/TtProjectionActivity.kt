@@ -47,6 +47,7 @@ class TtProjectionActivity : CarActivity() {
     private lateinit var mediaButtons: List<View>
     private lateinit var prevButton: ImageButton
     private lateinit var nextButton: ImageButton
+    private lateinit var lockButton: ImageButton
     private lateinit var ytBar: LinearLayout
     private lateinit var searchBar: LinearLayout
     private lateinit var searchText: TtCarEditText
@@ -68,7 +69,8 @@ class TtProjectionActivity : CarActivity() {
             carUiController.menuController.hideMenuButton()
         }
         live = TtLiveController(this, "Android Auto (geteilt)")
-        live.onChanged = { updatePause(); updateMode() }
+        live.onChanged = { updatePause(); updateMode(); updateLock() }
+        live.onDriveLockChanged = { on -> if (on) gps.start() else gps.stop() }
         live.renderer.onTap = { toggleControls() }
         live.browser.onSearch = { openSearch(library = true) }
         setContentView(buildViews(this))
@@ -88,7 +90,10 @@ class TtProjectionActivity : CarActivity() {
         super.onStart()
         if (::live.isInitialized) live.resume()
         // Standort-Freigabe bei jeder Rückkehr neu prüfen (und solange sie fehlt alle paar Sekunden)
-        if (::gps.isInitialized) gps.start()
+        if (::gps.isInitialized) {
+            if (live.driveLock) gps.start() else gps.stop()
+        }
+        updateLock()
     }
 
     override fun onDestroy() {
@@ -169,6 +174,13 @@ class TtProjectionActivity : CarActivity() {
         val icon = if (live.playing) R.drawable.ic_tt_pause else R.drawable.ic_tt_play
         pauseButton.setImageResource(icon)
         mediaPauseButton.setImageResource(icon)
+    }
+
+    /** Schloss-Knopf: zu = Fahrt-Sperre an, offen = Bild auch während der Fahrt. */
+    private fun updateLock() {
+        if (!::lockButton.isInitialized) return
+        lockButton.setImageResource(if (live.driveLock) R.drawable.ic_tt_lock else R.drawable.ic_tt_lock_open)
+        lockButton.contentDescription = if (live.driveLock) "Fahrt-Sperre an" else "Fahrt-Sperre aus"
     }
 
     private fun button(@DrawableRes icon: Int, where: String, onClick: () -> Unit) = ImageButton(this).apply {
@@ -289,7 +301,10 @@ class TtProjectionActivity : CarActivity() {
             add(button(R.drawable.ic_tt_library, "Mediathek") { live.browser.showLibrary() })
             add(button(R.drawable.ic_tt_youtube, "YouTube") { live.openYouTube() })
             add(button(R.drawable.ic_tt_aspect, "Bildformat") { live.cycleScale() })
+            lockButton = button(R.drawable.ic_tt_lock_open, "Fahrt-Sperre") { live.toggleDriveLock() }
+            add(lockButton)
         }
+        updateLock()
         mediaButtons.forEach { it.visibility = View.GONE }
         // schmaler geteilter Bildschirm: Leiste lässt sich seitlich schieben
         row.setPadding(dp(8), dp(8), dp(8), dp(8))

@@ -13,7 +13,7 @@ import android.os.Looper
 import timber.log.Timber
 
 /**
- * Tuner-Tags: Fahrt über das GPS des Handys erkennen (für den geteilten Bildschirm – die alte
+ * Tuner-Tags: Fahrt über das GPS des Handys erkennen (nur bei eingeschalteter Fahrt-Sperre, für den geteilten Bildschirm – die alte
  * Projektions-Schnittstelle liefert die Geschwindigkeit des Autos nicht).
  * Ohne Standort-Freigabe gilt sicherheitshalber „fährt“ (nur Ton). Die Freigabe wird alle paar Sekunden
  * neu geprüft – wird sie am Handy erteilt, während die Ansicht läuft, kommt das Bild ohne Neustart zurück.
@@ -90,7 +90,7 @@ class TtGpsMotion(private val context: Context, private val onMoving: (moving: B
         const val INTERVAL_MS = 1_000L
         const val MOVING_MS = 2f // ab ~7 km/h
         const val RECHECK_MS = 3_000L
-        const val NO_PERMISSION = "Bild nur mit Standort-Freigabe: am Handy Jellyfin AA → Einstellungen → „Standort für den geteilten Bildschirm“ erlauben. Ton läuft weiter."
+        const val NO_PERMISSION = "Fahrt-Sperre an, aber kein Standort: am Handy Jellyfin AA → Einstellungen → Fahrt-Sperre aus- und wieder einschalten und Standort erlauben – oder die Sperre hier am Schloss ausschalten. Ton läuft weiter."
         const val ONLY_COARSE = "Bild nur mit genauem Standort: am Handy bei Jellyfin AA „Genauer Standort“ einschalten. Ton läuft weiter."
         const val NO_GPS = "Bild nur im Stand: bitte am Handy den Standort (GPS) einschalten."
     }

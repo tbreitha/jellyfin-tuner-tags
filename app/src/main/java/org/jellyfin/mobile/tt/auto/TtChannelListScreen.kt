@@ -225,6 +225,19 @@ class TtSettingsScreen(carContext: CarContext, private val live: TtLiveScreen) :
                 Row.Builder().setTitle("Ton-Versatz").addText(TtAudioOffsetScreen.label(offset)).setBrowsable(true)
                     .setOnClickListener { live.safe("Ton-Versatz") { screenManager.push(TtAudioOffsetScreen(carContext, live)) } }.build(),
             )
+            .addItem(
+                Row.Builder().setTitle("Fahrt-Sperre")
+                    .addText(if (live.driveLock) "An – während der Fahrt nur Ton" else "Aus – Bild auch während der Fahrt (nur für Mitfahrer)")
+                    .setToggle(
+                        androidx.car.app.model.Toggle.Builder { _ ->
+                            live.safe("Fahrt-Sperre") {
+                                live.toggleDriveLock()
+                                // ausgeschaltet: zurück zum Bild, dort steht der Hinweis zur Rechtslage
+                                if (live.driveLock) invalidate() else screenManager.popToRoot()
+                            }
+                        }.setChecked(live.driveLock).build(),
+                    ).build(),
+            )
         return ListTemplate.Builder().setTitle("Einstellungen").setHeaderAction(Action.BACK).setSingleList(items.build()).build()
     }
 }
