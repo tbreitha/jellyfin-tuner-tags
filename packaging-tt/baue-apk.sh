@@ -10,7 +10,7 @@ BASIS=2.7.1
 VERSION="$BASIS-aa.$REV"
 KEYS="${KEYS:-$HOME/.android-keys}"
 ABLAGE="${ABLAGE:-/mnt/data/Software/jellyfin-tuner-tags/android-aa}"
-DATEI="jellyfin-aa_${VERSION}.apk"
+DATEI="jellyfin-AA-${VERSION}.apk"
 if [ "$ABLAGE" != - ] && [ -e "$ABLAGE/$DATEI" ]; then echo "$DATEI liegt schon in $ABLAGE – REV erhöhen."; exit 1; fi
 
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"

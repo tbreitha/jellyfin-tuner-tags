@@ -42,10 +42,17 @@ android {
     }
 
     signingConfigs {
-        val keystoreFile = getProperty("keystore.file")
-        val keystorePassword = getProperty("keystore.password")
-        val signingKeyAlias = getProperty("signing.key.alias")
-        val signingKeyPassword = getProperty("signing.key.password")
+        // Tuner-Tags: ohne Properties/Umgebungsvariablen wird der lokale Schlüssel
+        // ~/.android-keys/jellyfin-tt.jks (+ .pass) verwendet, falls vorhanden
+        val localKeyDir = File(System.getProperty("user.home"), ".android-keys")
+        val localKeystore = File(localKeyDir, "jellyfin-tt.jks").takeIf { it.isFile }
+        val localPassword = File(localKeyDir, "jellyfin-tt.pass").takeIf { it.isFile }?.readText()?.trim()
+        val hasLocalKey = localKeystore != null && localPassword != null
+
+        val keystoreFile = getProperty("keystore.file") ?: localKeystore?.path
+        val keystorePassword = getProperty("keystore.password") ?: localPassword
+        val signingKeyAlias = getProperty("signing.key.alias") ?: "jellyfin-tt".takeIf { hasLocalKey }
+        val signingKeyPassword = getProperty("signing.key.password") ?: keystorePassword
 
         if (keystoreFile != null && keystorePassword != null && signingKeyAlias != null && signingKeyPassword != null) {
             create("release") {
@@ -124,7 +131,22 @@ android {
     }
 }
 
-base.archivesName.set("jellyfin-aa-v${project.getVersionName()}")
+// Tuner-Tags: APK-Name "jellyfin-AA-<version>.apk" (proprietary/release);
+// andere Varianten bekommen ein Suffix, z. B. "-libre" oder "-debug"
+base.archivesName.set("jellyfin-AA-${project.getVersionName()}")
+androidComponents {
+    onVariants { variant ->
+        val suffix = listOfNotNull(
+            variant.flavorName?.takeIf { it != "proprietary" },
+            variant.buildType?.takeIf { it != "release" },
+        ).joinToString("") { "-$it" }
+        variant.outputs.forEach { output ->
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)
+                ?.outputFileName
+                ?.set("jellyfin-AA-${project.getVersionName()}$suffix.apk")
+        }
+    }
+}
 
 dependencies {
     val proprietaryImplementation by configurations
