@@ -72,6 +72,7 @@ class TtProjectionActivity : CarActivity() {
         live.renderer.onTap = { toggleControls() }
         live.browser.onSearch = { openSearch(library = true) }
         setContentView(buildViews(this))
+        reportWindow()
         val reported = mutableSetOf<String>()
         gps = TtGpsMotion(this) { moving, message ->
             live.setMoving(moving, message)
@@ -109,6 +110,21 @@ class TtProjectionActivity : CarActivity() {
         }
     }
 
+    /** Einmal melden, wo das Fenster liegt und was Android Auto überdeckt (Fehlersuche aus der Ferne). */
+    private fun reportWindow() {
+        var insets = "keine"
+        root.setOnApplyWindowInsetsListener { v, i ->
+            @Suppress("DEPRECATION")
+            insets = "oben ${i.systemWindowInsetTop}, unten ${i.systemWindowInsetBottom}, links ${i.systemWindowInsetLeft}, rechts ${i.systemWindowInsetRight}"
+            v.onApplyWindowInsets(i)
+        }
+        root.postDelayed({
+            val loc = IntArray(2).also(root::getLocationOnScreen)
+            val d = resources.displayMetrics
+            live.reportInfo("Fenster (geteilt): ${root.width}×${root.height} bei ${loc[0]},${loc[1]} · Dichte ${d.density} · Ränder: $insets")
+        }, 2_000)
+    }
+
     // ---------- Bedienleiste ----------
 
     private fun toggleControls() {
@@ -124,8 +140,21 @@ class TtProjectionActivity : CarActivity() {
     private fun showControls() {
         updatePause()
         controls.visibility = View.VISIBLE
+        placeControls()
+        // Infoleiste wird gerade erst eingeblendet: nach dem Layout nochmal anpassen
+        controls.post { placeControls() }
         handler.removeCallbacks(hideControls)
         handler.postDelayed(hideControls, CONTROLS_MS)
+    }
+
+    /** Bedienleiste unten direkt über der Infoleiste (oben überdeckt Android Auto im geteilten Bildschirm einen Streifen). */
+    private fun placeControls() {
+        val lp = controls.layoutParams as? FrameLayout.LayoutParams ?: return
+        val bottom = live.renderer.infoSpace().takeIf { it > 0 }?.plus(dp(8)) ?: dp(16)
+        if (lp.bottomMargin != bottom) {
+            lp.bottomMargin = bottom
+            controls.requestLayout()
+        }
     }
 
     /** YouTube: Leiste einblenden, nach kurzer Zeit wieder aus (Seite dann ganz frei). */
@@ -150,8 +179,8 @@ class TtProjectionActivity : CarActivity() {
         setPadding(dp(10), dp(10), dp(10), dp(10))
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.argb(0xCC, 0x0B, 0x12, 0x20))
-            setStroke(dp(1), Color.argb(0x44, 0xFF, 0xFF, 0xFF))
+            setColor(Color.argb(0xF2, 0x1F, 0x29, 0x37))
+            setStroke(dp(2), Color.argb(0xAA, 0xFF, 0xFF, 0xFF))
         }
         contentDescription = where
         setOnClickListener {
@@ -263,12 +292,21 @@ class TtProjectionActivity : CarActivity() {
         }
         mediaButtons.forEach { it.visibility = View.GONE }
         // schmaler geteilter Bildschirm: Leiste lässt sich seitlich schieben
+        row.setPadding(dp(8), dp(8), dp(8), dp(8))
         controls = android.widget.HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
+            // gut sichtbare Leiste statt einzelner, fast durchsichtiger Kreise
+            background = GradientDrawable().apply {
+                cornerRadius = dp(36).toFloat()
+                setColor(Color.argb(0xD9, 0x0B, 0x12, 0x20))
+                setStroke(dp(2), Color.rgb(0xFB, 0x92, 0x3C))
+            }
             addView(row)
             visibility = View.GONE
         }
-        root.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
+        root.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(12), 0, dp(12), dp(16)) })
+        // oben überdeckt Android Auto einen Streifen: Liste und Suchfeld darunter beginnen lassen
+        live.browser.setMargins(0, dp(SAFE_TOP_DP), 0, 0)
 
         // YouTube: kleine Leiste am linken Rand (die Seite selbst wird direkt per Touch bedient)
         ytBar = LinearLayout(context).apply {
@@ -301,13 +339,14 @@ class TtProjectionActivity : CarActivity() {
             addView(button(R.drawable.ic_tt_search, "Suchen") { submitSearch() }, LinearLayout.LayoutParams(dp(44), dp(44)))
             visibility = View.GONE
         }
-        root.addView(searchBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(70), dp(10), dp(16), 0) })
+        root.addView(searchBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(70), dp(SAFE_TOP_DP), dp(16), 0) })
         updateMode()
         return root
     }
 
     private companion object {
         const val CONTROLS_MS = 6_000L
+        const val SAFE_TOP_DP = 48
     }
 }
 

@@ -363,6 +363,13 @@ class TtSurfaceRenderer(
         applyState()
     }
 
+    /** Höhe, die die Infoleiste unten belegt (0 = nicht sichtbar) – für Knöpfe darüber. */
+    fun infoSpace(): Int {
+        val v = views ?: return 0
+        if (v.info.visibility != View.VISIBLE || v.info.height == 0) return 0
+        return v.info.height + ((v.info.layoutParams as? FrameLayout.LayoutParams)?.bottomMargin ?: 0)
+    }
+
     fun toggleInfo(channel: BaseItemDto?, next: BaseItemDto?, logo: String?, list: String = listName) {
         if (infoVisible) hideInfo.run() else if (channel != null) showInfo(channel, next, logo, list)
     }
