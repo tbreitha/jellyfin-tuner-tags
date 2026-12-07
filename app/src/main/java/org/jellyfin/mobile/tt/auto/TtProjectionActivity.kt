@@ -72,14 +72,22 @@ class TtProjectionActivity : CarActivity() {
         live.renderer.onTap = { toggleControls() }
         live.browser.onSearch = { openSearch(library = true) }
         setContentView(buildViews(this))
-        gps = TtGpsMotion(this) { moving, message -> live.setMoving(moving, message) }
-        gps.start()
+        val reported = mutableSetOf<String>()
+        gps = TtGpsMotion(this) { moving, message ->
+            live.setMoving(moving, message)
+            // Standort-Probleme einmal je Art ans Server-Protokoll melden (Fehlersuche aus der Ferne)
+            if (moving && message != TtLiveController.DRIVING && reported.add(message)) live.reportInfo("Standort: $message")
+        }
         live.start()
+        // Bedienleiste gleich zu Beginn zeigen, damit klar ist, dass Tippen sie zurückholt
+        showControls()
     }
 
     override fun onStart() {
         super.onStart()
         if (::live.isInitialized) live.resume()
+        // Standort-Freigabe bei jeder Rückkehr neu prüfen (und solange sie fehlt alle paar Sekunden)
+        if (::gps.isInitialized) gps.start()
     }
 
     override fun onDestroy() {

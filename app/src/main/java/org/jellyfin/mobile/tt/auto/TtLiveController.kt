@@ -25,7 +25,7 @@ import java.util.UUID
  * geteilten Bildschirm ([TtProjectionActivity]).
  * Es spielt immer nur eine Variante: startet die andere, hält diese an und setzt beim Zurückkommen fort.
  */
-class TtLiveController(private val context: Context, where: String) : KoinComponent {
+class TtLiveController(private val context: Context, private val where: String) : KoinComponent {
     private val controller: ApiClientController by inject()
     private val api: ApiClient by inject()
     val autoPlayer = TtAutoPlayer(context)
@@ -450,6 +450,11 @@ class TtLiveController(private val context: Context, where: String) : KoinCompon
         val c = t?.channel(t.lastChannelId)
         if (c != null) play(c) else renderer.setMessage(null)
         onChanged()
+    }
+
+    /** Hinweis zur Fehlersuche ans Server-Protokoll schicken. */
+    fun reportInfo(text: String) {
+        scope.launch { TtCrashReport.info(api, where, text) }
     }
 
     /** Fahrt erkannt/beendet: während der Fahrt nur Ton. */

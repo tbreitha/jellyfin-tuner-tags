@@ -56,6 +56,15 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
 
     // Tuner-Tags: Standort für Android Auto (geteilter Bildschirm: Bild nur im Stand, Fahrt per GPS)
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        // kein genauer Standort (abgelehnt, nur „ungefähr“ oder Dialog gesperrt): App-Einstellungen öffnen
+        if (requireContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            runCatching {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.fromParts("package", requireContext().packageName, null)),
+                )
+            }
+        }
         if (::autoLocationPreference.isInitialized) {
             autoLocationPreference.summary = autoLocationSummary()
             autoLocationPreference.requestRebindAndHighlight()
@@ -63,12 +72,27 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
     }
     private lateinit var autoLocationPreference: Preference
 
-    private fun autoLocationSummary(): String =
-        if (requireContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            "Erlaubt – im geteilten Bildschirm wird das Bild während der Fahrt ausgeblendet."
-        } else {
-            "Nötig für „Jellyfin AA Live TV (geteilt)“: daran erkennt die App, ob das Auto fährt (dann nur Ton). Tippen zum Erlauben."
+    // nach Rückkehr aus den App-Einstellungen den Stand neu anzeigen
+    override fun onResume() {
+        super.onResume()
+        if (::autoLocationPreference.isInitialized) {
+            autoLocationPreference.summary = autoLocationSummary()
+            autoLocationPreference.requestRebind()
         }
+    }
+
+    private fun autoLocationSummary(): String {
+        val ctx = requireContext()
+        fun has(p: String) = ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        return when {
+            has(android.Manifest.permission.ACCESS_FINE_LOCATION) ->
+                "Erlaubt – in „Live TV + Karte“ wird das Bild während der Fahrt ausgeblendet."
+            has(android.Manifest.permission.ACCESS_COARSE_LOCATION) ->
+                "Nur ungefährer Standort erlaubt – das reicht nicht. Tippen und unter Berechtigungen → Standort „Genauen Standort verwenden“ einschalten."
+            else ->
+                "Nötig für „Live TV + Karte“: daran erkennt die App, ob das Auto fährt (dann nur Ton). Tippen zum Erlauben."
+        }
+    }
 
     private val settingsAdapter: PreferencesAdapter by lazy { PreferencesAdapter(buildSettingsScreen()) }
     private lateinit var startLandscapeVideoInLandscapePreference: CheckBoxPreference

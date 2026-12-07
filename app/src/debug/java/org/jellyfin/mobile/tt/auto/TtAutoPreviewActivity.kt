@@ -19,12 +19,13 @@ import org.koin.android.ext.android.inject
  * Start: adb shell am start -n <paket>/org.jellyfin.mobile.tt.auto.TtAutoPreviewActivity [--es channel NAME]
  * Tasten: oben/unten = Kanal ±, i = Info, m = Mediathek, c = Senderliste, Esc/b = Liste zurück, j/k = blättern,
  * Leertaste = Pause, links/rechts = spulen bzw. Titel, v = zurück zu TV, y = YouTube, z = Bildformat, d = Fahrt,
- * s = freien Bereich simulieren, Antippen = wie im Auto.
+ * s = freien Bereich simulieren, g = GPS-Fahrterkennung wie im geteilten Bildschirm, Antippen = wie im Auto.
  */
 class TtAutoPreviewActivity : ComponentActivity() {
     private val api: ApiClient by inject()
     private lateinit var live: TtLiveController
     private var driving = false
+    private var gps: TtGpsMotion? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,12 +91,17 @@ class TtAutoPreviewActivity : ComponentActivity() {
             KeyEvent.KEYCODE_Z -> live.cycleScale()
             KeyEvent.KEYCODE_D -> { driving = !driving; live.setMoving(driving) }
             KeyEvent.KEYCODE_S -> { val d = window.decorView; r.onStableAreaChanged(android.graphics.Rect(300, 0, d.width, d.height)) }
+            KeyEvent.KEYCODE_G -> gps = gps ?: TtGpsMotion(this) { moving, message ->
+                live.setMoving(moving, message)
+                android.util.Log.i("TtVorschau", "GPS moving=$moving $message")
+            }.also { it.start() }
             else -> return super.onKeyDown(keyCode, event)
         }
         return true
     }
 
     override fun onDestroy() {
+        gps?.stop()
         live.release()
         super.onDestroy()
     }
