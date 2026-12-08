@@ -139,6 +139,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     private org.jellyfin.androidtv.tt.LiveChannelPanel ttPanel;
     // zuletzt gesehener Sender (Taste 0 springt hin und her)
     private UUID ttPreviousChannel;
+    private kotlin.jvm.functions.Function1<UUID, Boolean> ttReminderSwitch;
     // Zifferneingabe der Sendernummer
     private final StringBuilder ttDigits = new StringBuilder();
     private final Runnable ttDigitsCommit = this::ttCommitDigits;
@@ -211,6 +212,15 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                 androidx.lifecycle.LifecycleOwnerKt.getLifecycleScope(this),
                 id -> { ttSwitchChannel(id); return kotlin.Unit.INSTANCE; },
                 () -> { closePlayer(); return kotlin.Unit.INSTANCE; });
+        // Erinnerung "Umschalten?": im laufenden Live-TV direkt umschalten
+        ttReminderSwitch = id -> {
+            PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+            if (controller == null || !controller.isLiveTv() || controller.getCurrentlyPlayingItem() == null || !isAdded()) return false;
+            ttPanel.hide();
+            ttSwitchChannel(id);
+            return true;
+        };
+        org.jellyfin.androidtv.tt.TtReminders.setSwitchHandler(ttReminderSwitch);
 
         binding.getRoot().setOnTouchListener((v, event) -> {
             //and then manage our fade timer
@@ -244,6 +254,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     public void onDestroyView() {
         super.onDestroyView();
 
+        if (org.jellyfin.androidtv.tt.TtReminders.getSwitchHandler() == ttReminderSwitch)
+            org.jellyfin.androidtv.tt.TtReminders.setSwitchHandler(null);
         binding = null;
         // To fix race condition in hide timer
         mIsVisible = false;

@@ -340,6 +340,25 @@ private fun Panel(
 	// Sendungsdetails (OK im EPG): ganzer Text und Bild über der EPG-Spalte
 	var detail by remember { mutableStateOf<BaseItemDto?>(null) }
 	val detailScroll = rememberScrollState()
+	// Knöpfe in den Sendungsdetails (◀▶ wählt, OK führt aus)
+	var detailAction by remember { mutableStateOf(0) }
+	val context = androidx.compose.ui.platform.LocalContext.current
+
+	fun runAction(p: BaseItemDto, action: DetailAction) {
+		val ch = epgChannel ?: return
+		when (action) {
+			DetailAction.SWITCH -> onPick(ch.id)
+			DetailAction.REMIND -> {
+				val set = TtReminders.toggle(p, ch)
+				android.widget.Toast.makeText(
+					context,
+					if (set) context.getString(R.string.tt_reminder_set, p.name.orEmpty(), p.startDate?.format(uhr).orEmpty())
+					else context.getString(R.string.tt_reminder_removed),
+					android.widget.Toast.LENGTH_SHORT,
+				).show()
+			}
+		}
+	}
 
 	fun closeEpg() {
 		detail = null
@@ -411,17 +430,22 @@ private fun Panel(
 				val down = e.type == KeyEventType.KeyDown
 				val d = detail
 				when {
-					// Sendungsdetails offen: ▲▼ blättern, OK schaltet (laufende Sendung) um, ◀/Zurück schließt
+					// Sendungsdetails offen: ▲▼ blättern, ◀▶ wählt den Knopf (◀ auf dem ersten schließt), OK führt ihn aus, Zurück schließt
 					d != null -> {
+						val actions = detailActions(d)
 						when (code) {
-							KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DPAD_LEFT ->
+							KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE ->
 								if (down) { onBackHandled(); detail = null }
+							KeyEvent.KEYCODE_DPAD_LEFT ->
+								if (down) { if (detailAction > 0) detailAction-- else { onBackHandled(); detail = null } }
+							KeyEvent.KEYCODE_DPAD_RIGHT ->
+								if (down && detailAction < actions.lastIndex) detailAction++
 							KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_DOWN ->
 								if (down) pageScope.launch { detailScroll.animateScrollTo((detailScroll.value - 300).coerceAtLeast(0)) }
 							KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_UP ->
 								if (down) pageScope.launch { detailScroll.animateScrollTo(detailScroll.value + 300) }
 							KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-								if (!down && d.startDate?.isAfter(LocalDateTime.now()) == false) epgChannel?.let { onPick(it.id) }
+								if (!down) actions.getOrNull(detailAction)?.let { runAction(d, it) }
 						}
 						true
 					}
@@ -514,16 +538,35 @@ private fun Panel(
 				channel = ec,
 				programs = epgPrograms,
 				focus = epgFocus,
-				onOpen = { p -> detail = p; pageScope.launch { detailScroll.scrollTo(0) } },
+				onOpen = { p -> detail = p; detailAction = 0; pageScope.launch { detailScroll.scrollTo(0) } },
 				modifier = Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight(),
 			)
 			// Details liegen über der EPG-Spalte (die Spalte bleibt, damit der Fokus dort bleibt)
 			detail?.let { p ->
-				Detail(api, ec, p, detailScroll, Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight())
+				Detail(api, ec, p, detailScroll, detailActions(p), detailAction, Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight())
 			}
 		}
 	}
 	}
+}
+
+/** Knöpfe in den Sendungsdetails. */
+private enum class DetailAction { SWITCH, REMIND }
+
+/** Mögliche Knöpfe für eine Sendung: laufend = Umschalten, künftig = Erinnern. */
+private fun detailActions(p: BaseItemDto): List<DetailAction> {
+	val now = LocalDateTime.now()
+	val running = p.startDate?.isAfter(now) == false
+	return buildList {
+		if (running) add(DetailAction.SWITCH)
+		if (p.startDate?.isAfter(now) == true) add(DetailAction.REMIND)
+	}
+}
+
+/** Kleiner farbiger Punkt (Erinnerung orange, Aufnahme rot) vor dem Sendungsnamen. */
+@Composable
+private fun Marker(color: Color) {
+	Box(Modifier.padding(end = 6.dp).size(9.dp).background(color, RoundedCornerShape(50)))
 }
 
 /** Sendungen eines Senders ab jetzt (laufende zuerst), mit Beschreibung. */
@@ -602,6 +645,7 @@ private fun Epg(
 							val zeit = listOfNotNull(p.startDate?.format(uhr), p.endDate?.format(uhr)).joinToString("–")
 							Text(zeit, fontSize = 15.sp, color = if (running) Akzent else Color(0xFFD1D5DB), fontWeight = FontWeight.Bold)
 							Spacer(Modifier.width(12.dp))
+							if (TtReminders.all.any { it.programId == p.id.toString() }) Marker(Akzent)
 							Text(p.name.orEmpty(), fontSize = 16.sp, color = Color.White, fontWeight = if (running) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
 						}
 						if (running) {
@@ -622,7 +666,15 @@ private fun Epg(
 
 /** Sendungsdetails: Bild (falls vorhanden), Zeit, Titel, Episode, Genres und der ganze Beschreibungstext (▲▼ blättert). */
 @Composable
-private fun Detail(api: ApiClient, channel: BaseItemDto, p: BaseItemDto, scroll: androidx.compose.foundation.ScrollState, modifier: Modifier) {
+private fun Detail(
+	api: ApiClient,
+	channel: BaseItemDto,
+	p: BaseItemDto,
+	scroll: androidx.compose.foundation.ScrollState,
+	actions: List<DetailAction>,
+	selected: Int,
+	modifier: Modifier,
+) {
 	val running = p.startDate?.isAfter(LocalDateTime.now()) == false
 	Column(
 		modifier
@@ -631,9 +683,29 @@ private fun Detail(api: ApiClient, channel: BaseItemDto, p: BaseItemDto, scroll:
 	) {
 		Text(listOfNotNull(channel.channelNumber, channel.name).joinToString("  "), fontSize = 16.sp, color = Color(0xFFBFC5CE), maxLines = 1)
 		Text(
-			stringResource(if (running) R.string.tt_live_detail_hint_running else R.string.tt_live_detail_hint),
+			stringResource(if (actions.isNotEmpty()) R.string.tt_live_detail_hint_actions else R.string.tt_live_detail_hint),
 			fontSize = 13.sp, color = Color(0xFFBFC5CE),
 		)
+		if (actions.isNotEmpty()) {
+			Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+				actions.forEachIndexed { i, a ->
+					val label = when (a) {
+						DetailAction.SWITCH -> stringResource(R.string.tt_detail_switch)
+						DetailAction.REMIND -> stringResource(
+							if (TtReminders.all.any { it.programId == p.id.toString() }) R.string.tt_detail_remind_remove else R.string.tt_detail_remind
+						)
+					}
+					val sel = i == selected
+					Text(
+						label, fontSize = 15.sp, color = Color.White, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+						modifier = Modifier
+							.background(if (sel) Color(0xCCF97316) else Color(0x33FFFFFF), RoundedCornerShape(8.dp))
+							.border(if (sel) 2.dp else 1.dp, if (sel) Akzent else Color(0x33FFFFFF), RoundedCornerShape(8.dp))
+							.padding(horizontal = 14.dp, vertical = 6.dp),
+					)
+				}
+			}
+		}
 		Spacer(Modifier.height(10.dp))
 		Column(Modifier.weight(1f).verticalScroll(scroll)) {
 			// Bild: Vorschaubild/Hintergrund im Querformat bevorzugt, sonst das Hauptbild

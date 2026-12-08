@@ -736,4 +736,14 @@
     <string name="tt_update_downloading">Downloading … %1$d %%</string>
     <string name="tt_update_checksum">checksum does not match</string>
     <string name="tt_update_allow_unknown">Please allow “Install unknown apps” for Jellyfin TT, then come back</string>
+    <string name="tt_live_detail_hint_actions">◀▶ button · OK run · ▲▼ scroll · Back close</string>
+    <string name="tt_detail_switch">Switch</string>
+    <string name="tt_detail_remind">Remind me</string>
+    <string name="tt_detail_remind_remove">Remove reminder</string>
+    <string name="tt_reminder_set">Reminder set: %1$s at %2$s</string>
+    <string name="tt_reminder_removed">Reminder removed</string>
+    <string name="tt_reminder_title">Reminder</string>
+    <string name="tt_reminder_message">%1$s is about to start on %2$s – switch?</string>
+    <string name="tt_reminder_switch">Switch</string>
+    <string name="tt_reminder_dismiss">Close</string>
 </resources>

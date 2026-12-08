@@ -736,4 +736,14 @@
     <string name="tt_update_downloading">Wird heruntergeladen … %1$d %%</string>
     <string name="tt_update_checksum">Prüfsumme stimmt nicht</string>
     <string name="tt_update_allow_unknown">Bitte „Unbekannte Apps installieren“ für Jellyfin TT erlauben und dann zurückkehren</string>
+    <string name="tt_live_detail_hint_actions">◀▶ Knopf · OK ausführen · ▲▼ blättern · Zurück schließen</string>
+    <string name="tt_detail_switch">Umschalten</string>
+    <string name="tt_detail_remind">Erinnern</string>
+    <string name="tt_detail_remind_remove">Erinnerung entfernen</string>
+    <string name="tt_reminder_set">Erinnerung gesetzt: %1$s um %2$s</string>
+    <string name="tt_reminder_removed">Erinnerung entfernt</string>
+    <string name="tt_reminder_title">Erinnerung</string>
+    <string name="tt_reminder_message">%1$s beginnt gleich auf %2$s – Umschalten?</string>
+    <string name="tt_reminder_switch">Umschalten</string>
+    <string name="tt_reminder_dismiss">Schließen</string>
 </resources>
