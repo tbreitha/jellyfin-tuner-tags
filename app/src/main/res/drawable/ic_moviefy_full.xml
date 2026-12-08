@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Moviefy, einfache Fassung ohne Verläufe (Android vor 7.0) -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF111A30" android:pathData="M54,0a54,54 0 1 1,0 108a54,54 0 1 1,0 -108z" />
-    <path android:fillColor="#FF6D7FEA" android:pathData="M34,34h40a7,7 0 0 1 7,7v22a7,7 0 0 1 -7,7h-40a7,7 0 0 1 -7,-7v-22a7,7 0 0 1 7,-7z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M48,43L64,52L48,61Z" />
-    <path android:fillColor="#FF6D7FEA" android:pathData="M44.75,75h18.5a1.75,1.75 0 0 1 0,3.5h-18.5a1.75,1.75 0 0 1 0,-3.5z" />
-</vector>
