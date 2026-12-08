@@ -83,8 +83,8 @@ class TtProjectionActivity : CarActivity() {
             if (moving && message != TtLiveController.DRIVING && reported.add(message)) live.reportInfo("Standort: $message")
         }
         live.start()
-        // Bedienleiste gleich zu Beginn zeigen, damit klar ist, dass Tippen sie zurückholt
-        showControls()
+        // Start mit der Übersicht: Bedienleiste erst, wenn etwas läuft (Tippen ins Bild holt sie)
+        if (!live.browser.isOpen) showControls()
     }
 
     /**

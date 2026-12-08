@@ -31,6 +31,7 @@ class TtBrowser(private val live: TtLiveController) {
     private companion object {
         const val FAV_ROW = "laufender Sender"
         const val M3U_TITLE = "TV-Listen (M3U)"
+        const val MAX_TILE_DP = 190
 
         // Farbverläufe der TV-Listen (je Liste eine andere Farbe)
         val LIST_COLORS = listOf(
@@ -529,8 +530,11 @@ class TtBrowser(private val live: TtLiveController) {
      */
     private class TileGrid(context: Context) : ViewGroup(context) {
         var labelPx = 0
+        /** Höchstgröße des Symbols – wenige Kacheln werden nicht riesig. */
+        var maxImagePx = Int.MAX_VALUE
         private var cols = 1
         private var rows = 1
+        private var cellH = 0
 
         private fun choose(w: Int, h: Int) {
             val n = childCount.coerceAtLeast(1)
@@ -554,9 +558,9 @@ class TtBrowser(private val live: TtLiveController) {
             val ih = h - paddingTop - paddingBottom
             choose(iw, ih)
             val cw = iw / cols
-            val ch = ih / rows
+            cellH = minOf(ih / rows, maxImagePx + labelPx)
             for (i in 0 until childCount) {
-                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY))
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(cellH, MeasureSpec.EXACTLY))
             }
         }
 
@@ -564,14 +568,16 @@ class TtBrowser(private val live: TtLiveController) {
             val iw = width - paddingLeft - paddingRight
             val ih = height - paddingTop - paddingBottom
             val cw = iw / cols
-            val ch = ih / rows
+            val ch = cellH
+            // Raster senkrecht mittig, wenn die Kacheln kleiner als die Fläche sind
+            val top = (ih - ch * rows) / 2
             for (i in 0 until childCount) {
                 val row = i / cols
                 val col = i % cols
                 val inRow = minOf(cols, childCount - row * cols)
                 val offset = (cols - inRow) * cw / 2
                 val x = paddingLeft + offset + col * cw
-                val y = paddingTop + row * ch
+                val y = paddingTop + top + row * ch
                 getChildAt(i).layout(x, y, x + cw, y + ch)
             }
         }
@@ -649,6 +655,7 @@ class TtBrowser(private val live: TtLiveController) {
         val empty = text(context, 18f, Color.rgb(0xD1, 0xD5, 0xDB)).apply { gravity = Gravity.CENTER }
         val grid = TileGrid(context).apply {
             labelPx = dp(56)
+            maxImagePx = dp(MAX_TILE_DP)
             setPadding(dp(12), dp(4), dp(12), dp(12))
             visibility = View.GONE
         }

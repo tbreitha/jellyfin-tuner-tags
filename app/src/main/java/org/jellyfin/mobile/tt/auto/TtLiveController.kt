@@ -147,16 +147,21 @@ class TtLiveController(private val context: Context, private val where: String) 
     // Jellyfin-Sender geladen (Server erreichbar)
     private var connected = false
 
-    /** Jellyfin-Server erreichbar (Sender geladen)? Sonst nur, was ohne Server geht (M3U, YouTube). */
-    val serverOnline: Boolean get() = connected && tv != null
+    // Sender konnten nicht geladen werden (Server nicht erreichbar)
+    private var serverFailed = false
+
+    /**
+     * Jellyfin nutzbar? Mit gespeicherter Anmeldung gleich ja (Kacheln stehen sofort vollständig da), bis das
+     * Laden der Sender scheitert. Sonst nur, was ohne Server geht (TV-Listen, YouTube).
+     */
+    val serverOnline: Boolean get() = tv != null && !serverFailed
 
     fun start() {
         // Start immer mit der Übersicht (nichts spielt von selbst); Live TV und Mediathek kommen dazu,
         // sobald der Jellyfin-Server antwortet – TV-Listen und YouTube gehen sofort
+        // Übersicht erst nach dem (schnellen) Blick auf die gespeicherte Anmeldung, damit gleich alle Kacheln da sind
         stopped = true
-        renderer.setMessage("Tippen für die Übersicht")
-        browser.showHome()
-        onChanged()
+        renderer.setMessage(null)
         scope.launch { connect() }
     }
 
@@ -185,9 +190,11 @@ class TtLiveController(private val context: Context, private val where: String) 
         tv = t
         library = TtLibrary(api, userId)
         autoPlayer.audioOffsetMs = t.audioOffsetMs
+        showHomeIfIdle()
         val list = runCatching { t.channels() }.getOrElse {
             Timber.e(it, "Sender laden")
-            offline("Keine Verbindung zum Jellyfin-Server – eigene M3U-Listen gehen trotzdem.")
+            serverFailed = true
+            offline("Keine Verbindung zum Jellyfin-Server – TV-Listen und YouTube gehen trotzdem.")
             return
         }
         connected = true
@@ -201,9 +208,17 @@ class TtLiveController(private val context: Context, private val where: String) 
     private fun offline(text: String) {
         Timber.i("Ohne Jellyfin: %s", text)
         // läuft schon etwas (z. B. M3U-Sender, YouTube), nicht dazwischenfunken – nur die Übersicht auffrischen
-        browser.refreshHome()
-        if (stopped) renderer.setMessage(text)
+        if (!showHomeIfIdle()) browser.refreshHome()
+        if (stopped && !browser.isOpen) renderer.setMessage(text)
         onChanged()
+    }
+
+    /** Beim Start: Übersicht zeigen, solange nichts läuft und keine Liste offen ist; true = gezeigt. */
+    private fun showHomeIfIdle(): Boolean {
+        if (!stopped || browser.isOpen || youtubeActive || autoPlayer.direct != null) return false
+        browser.showHome()
+        onChanged()
+        return true
     }
 
     // ---------- eigene M3U-Listen (direkt, ohne Jellyfin-Server) ----------
