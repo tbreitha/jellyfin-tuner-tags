@@ -119,9 +119,8 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
             // Infoleiste: Bild antippen
             builder.setMapActionStrip(
                 ActionStrip.Builder()
+                    // Mediathek, YouTube usw. über Stopp -> Übersicht
                     .addAction(action(R.drawable.ic_tt_stop) { live.stopToHome() })
-                    .addAction(action(R.drawable.ic_tt_library) { live.browser.showLibrary() })
-                    .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
                     .addAction(action(R.drawable.ic_tt_aspect) { live.cycleScale() })
                     .build(),
             )
@@ -148,7 +147,6 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
                 ActionStrip.Builder()
                     .addAction(action(R.drawable.ic_tt_stop) { live.stopToHome() })
                     .addAction(action(R.drawable.ic_tt_aspect) { live.cycleScale() })
-                    .addAction(action(R.drawable.ic_tt_youtube) { live.openYouTube() })
                     .build(),
             )
         }

@@ -911,7 +911,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     companion object {
         private const val KEY_SCALE = "scale"
         private const val MAX_M3U_LOGOS = 300
-        private const val TILE_PX = 192
+        private const val TILE_PX = 320
         private const val SERVER_WAIT_MS = 5_000L
         const val FORWARD_MS = 30_000L
         const val BACK_MS = 10_000L

@@ -67,34 +67,22 @@ class TtBrowser(private val live: TtLiveController) {
 
     // ---------- Inhalt ----------
 
-    /** Übersicht nach dem Stoppen: zuletzt gesehener Sender, Senderliste, Mediathek, YouTube. */
+    /** Übersicht nach dem Stoppen: große Kacheln (Live TV, Mediathek, M3U, YouTube, Favoriten, zuletzt gesehen). */
     fun showHome() {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
-        val last = live.tv?.let { t -> t.channel(t.lastChannelId) }
         stack.last().rows = listOfNotNull(
-            last?.let { c ->
-                Row("Weiter: ${TtLiveTv.label(c)}", TtLiveTv.nowText(c), image = { live.logos[c.id] }) {
-                    live.play(c)
-                    close()
-                }
-            },
-            live.favorites().takeIf { it.isNotEmpty() }?.let { f ->
-                Row("Favoriten", "${f.size} Sender", image = { tileFav() }, browsable = true) { showFavorites() }
-            },
-            live.recent().takeIf { it.isNotEmpty() }?.let { r ->
-                Row("Zuletzt gesehen", r.take(3).joinToString(", ") { it.name }, image = { tileRecent() }, browsable = true) { showRecent() }
-            },
             // Jellyfin-Inhalte nur mit Server-Verbindung
-            live.tv?.let { Row("Live TV", "Senderliste", image = { tileTv() }, browsable = true) { showChannels() } },
-            live.tv?.let { Row("Mediathek", "Filme, Serien, Musik", image = { tileLibrary() }, browsable = true) { showLibrary() } },
-            Row("Eigene Listen (M3U)", "direkt, ohne Jellyfin-Server", image = { tileM3u() }, browsable = true) { showM3uLists() },
-            Row("YouTube", null, image = { tileYouTube() }) {
+            live.tv?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
+            live.tv?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
+            Row("Eigene Listen (M3U)", image = { tileM3u() }, browsable = true) { showM3uLists() },
+            Row("YouTube", image = { tileYouTube() }) {
                 close()
                 live.openYouTube()
             },
+            live.favorites().takeIf { it.isNotEmpty() }?.let { Row("Favoriten", image = { tileFav() }, browsable = true) { showFavorites() } },
+            live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
         )
-        if (last != null) live.loadLogos(listOf(last)) { refresh() }
         refresh(scroll = true)
     }
 
@@ -379,6 +367,7 @@ class TtBrowser(private val live: TtLiveController) {
     private var actionView: TextView? = null
     private var loadingView: View? = null
     private var emptyView: TextView? = null
+    private var gridView: TileGrid? = null
 
     private val adapter = object : BaseAdapter() {
         private val rows: List<Row> get() = stack.lastOrNull()?.rows.orEmpty()
@@ -437,15 +426,114 @@ class TtBrowser(private val live: TtLiveController) {
                 Kind.TAGS, Kind.HOME, Kind.M3U, Kind.FAV -> visibility = View.GONE
             }
         }
+        val home = page.kind == Kind.HOME
+        listView?.visibility = if (home) View.GONE else View.VISIBLE
+        gridView?.let { g ->
+            g.visibility = if (home) View.VISIBLE else View.GONE
+            if (home) fillGrid(g, page.rows.orEmpty())
+        }
         val loading = page.rows == null
         loadingView?.visibility = if (loading) View.VISIBLE else View.GONE
-        val empty = !loading && page.rows.isNullOrEmpty()
+        val empty = !loading && !home && page.rows.isNullOrEmpty()
         emptyView?.apply {
             text = if (page.failed) "Keine Verbindung zum Jellyfin-Server" else "Hier ist nichts"
             visibility = if (empty) View.VISIBLE else View.GONE
         }
         adapter.notifyDataSetChanged()
         if (scroll) listView?.setSelection(page.selection)
+    }
+
+    /** Kacheln der Übersicht: großes Symbol, Text darunter – gut per Touch zu treffen. */
+    private fun fillGrid(grid: TileGrid, rows: List<Row>) {
+        val context = grid.context
+        grid.removeAllViews()
+        for (r in rows) {
+            val cell = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(context, 8), dp(context, 8), dp(context, 8), dp(context, 8))
+                isClickable = true
+                background = android.graphics.drawable.StateListDrawable().apply {
+                    addState(
+                        intArrayOf(android.R.attr.state_pressed),
+                        GradientDrawable().apply { cornerRadius = dp(context, 20).toFloat(); setColor(Color.argb(0x40, 0xFF, 0xFF, 0xFF)) },
+                    )
+                }
+                addView(
+                    ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setImageBitmap(r.image())
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+                )
+                addView(
+                    text(context, 20f, Color.WHITE).apply {
+                        text = r.title
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                        setTypeface(typeface, Typeface.BOLD)
+                        setPadding(0, dp(context, 6), 0, 0)
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+                )
+                setOnClickListener { live.safe("Übersicht ${r.title}") { r.onClick() } }
+            }
+            grid.addView(cell)
+        }
+    }
+
+    /**
+     * Raster, das die Kacheln über die ganze Fläche verteilt: Spaltenzahl so gewählt, dass die Kacheln möglichst groß
+     * werden (breiter Bildschirm 3 × 2, schmaler geteilter Bildschirm 2 × 3); unvollständige letzte Reihe mittig.
+     */
+    private class TileGrid(context: Context) : ViewGroup(context) {
+        var labelPx = 0
+        private var cols = 1
+        private var rows = 1
+
+        private fun choose(w: Int, h: Int) {
+            val n = childCount.coerceAtLeast(1)
+            var best = -1f
+            for (c in 1..n) {
+                val r = (n + c - 1) / c
+                val size = minOf(w / c.toFloat(), h / r.toFloat() - labelPx)
+                if (size > best) {
+                    best = size
+                    cols = c
+                    rows = r
+                }
+            }
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            setMeasuredDimension(w, h)
+            val iw = w - paddingLeft - paddingRight
+            val ih = h - paddingTop - paddingBottom
+            choose(iw, ih)
+            val cw = iw / cols
+            val ch = ih / rows
+            for (i in 0 until childCount) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ch, MeasureSpec.EXACTLY))
+            }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val iw = width - paddingLeft - paddingRight
+            val ih = height - paddingTop - paddingBottom
+            val cw = iw / cols
+            val ch = ih / rows
+            for (i in 0 until childCount) {
+                val row = i / cols
+                val col = i % cols
+                val inRow = minOf(cols, childCount - row * cols)
+                val offset = (cols - inRow) * cw / 2
+                val x = paddingLeft + offset + col * cw
+                val y = paddingTop + row * ch
+                getChildAt(i).layout(x, y, x + cw, y + ch)
+            }
+        }
     }
 
     private fun dp(context: Context, v: Int) =
@@ -516,8 +604,14 @@ class TtBrowser(private val live: TtLiveController) {
         }
         val loading = ProgressBar(context).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0xF9, 0x73, 0x16)) }
         val empty = text(context, 18f, Color.rgb(0xD1, 0xD5, 0xDB)).apply { gravity = Gravity.CENTER }
+        val grid = TileGrid(context).apply {
+            labelPx = dp(56)
+            setPadding(dp(12), dp(4), dp(12), dp(12))
+            visibility = View.GONE
+        }
         val body = FrameLayout(context).apply {
             addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(grid, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(loading, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
             addView(empty, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
@@ -536,6 +630,7 @@ class TtBrowser(private val live: TtLiveController) {
         actionView = action
         loadingView = loading
         emptyView = empty
+        gridView = grid
         return p
     }
 }

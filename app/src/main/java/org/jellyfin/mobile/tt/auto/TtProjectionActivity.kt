@@ -309,11 +309,8 @@ class TtProjectionActivity : CarActivity() {
             fun add(v: View) = addView(v, LinearLayout.LayoutParams(size, size).apply { setMargins(dp(5), 0, dp(5), 0) })
             tvButtons.forEach(::add)
             mediaButtons.forEach(::add)
-            add(button(R.drawable.ic_tt_library, "Mediathek") { live.browser.showLibrary() })
-            add(button(R.drawable.ic_tt_youtube, "YouTube") { live.openYouTube() })
+            // Mediathek, YouTube usw. über Stopp -> Übersicht; Fahrt-Sperre wird am Handy eingestellt
             add(button(R.drawable.ic_tt_aspect, "Bildformat") { live.cycleScale() })
-            lockButton = button(R.drawable.ic_tt_lock_open, "Fahrt-Sperre") { live.toggleDriveLock() }
-            add(lockButton)
         }
         updateLock()
         mediaButtons.forEach { it.visibility = View.GONE }
