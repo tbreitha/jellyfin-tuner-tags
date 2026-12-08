@@ -28,6 +28,12 @@ object TtVoice {
         return plain.split(' ').filter { it.isNotBlank() }
     }
 
+    /** Suchbegriff für die Server-Suche (Wörter ohne Füllwörter, mit Leerzeichen). */
+    fun searchText(text: String): String {
+        val w = words(text)
+        return w.filter { it !in FILLER }.ifEmpty { w }.joinToString(" ")
+    }
+
     /** Vergleichsform: klein, ohne Satzzeichen, Leerzeichen und Qualitätskennungen (HD, SD …). */
     fun normalize(text: String): String = words(text).filter { it !in QUALITY }.joinToString("")
 

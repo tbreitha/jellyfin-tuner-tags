@@ -38,4 +38,17 @@ class TtVoiceTest {
         assertNull(best("Beatles", 70))
         assertNull(best("Arte"))
     }
+
+    @Test
+    fun `Suchbegriff für die Mediathek ohne Füllwörter`() {
+        assertEquals("rosenheim cops", TtVoice.searchText("Spiele die Rosenheim-Cops auf Moviefy"))
+        assertEquals("avatar", TtVoice.searchText("spiel Avatar"))
+    }
+
+    @Test
+    fun `Filmtitel vergleichen`() {
+        val films = listOf("Avatar: The Way of Water", "Avatar", "Die Rosenheim-Cops").map { TtVoice.Candidate(it, it, null, it) }
+        assertEquals("Avatar", TtVoice.best("Avatar", films, 50)?.value)
+        assertEquals("Die Rosenheim-Cops", TtVoice.best("Rosenheim Cops", films, 50)?.value)
+    }
 }

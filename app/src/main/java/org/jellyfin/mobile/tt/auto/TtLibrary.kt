@@ -212,6 +212,22 @@ class TtLibrary(private val api: ApiClient, private val userId: UUID) {
         return null
     }
 
+    /** Sprachsuche: Filme, Serien und Folgen zum Suchbegriff. */
+    suspend fun searchVideos(query: String): List<BaseItemDto> = withContext(Dispatchers.IO) {
+        api.itemsApi.getItems(userId = userId, searchTerm = query, recursive = true, limit = 40,
+            includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE),
+            imageTypeLimit = 1, enableImageTypes = listOf(ImageType.PRIMARY)).content.items
+    }
+
+    /** Nächste ungesehene Folge einer Serie (sonst die erste Folge). */
+    suspend fun nextEpisode(series: BaseItemDto): BaseItemDto? = withContext(Dispatchers.IO) {
+        runCatching {
+            api.tvShowsApi.getNextUp(userId = userId, seriesId = series.id, limit = 1).content.items.firstOrNull()
+        }.getOrNull() ?: runCatching {
+            api.tvShowsApi.getEpisodes(seriesId = series.id, userId = userId, limit = 1).content.items.firstOrNull()
+        }.getOrNull()
+    }
+
     /** Ganze Staffel als Warteschlange (Folge aus „Als Nächstes“/„Weiterschauen“ -> danach automatisch die nächste). */
     suspend fun seasonQueue(episode: BaseItemDto): List<BaseItemDto> = withContext(Dispatchers.IO) {
         val seriesId = episode.seriesId ?: return@withContext listOf(episode)

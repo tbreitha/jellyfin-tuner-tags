@@ -259,7 +259,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         if (list == null) {
             connected = false
             serverFailed = true
-            offline("Keine Verbindung zum Jellyfin-Server – TV-Listen und YouTube gehen trotzdem.")
+            offline("Nicht angemeldet oder keine Verbindung zum Jellyfin-Server – TV-Listen und YouTube gehen trotzdem.")
             scheduleServerRetry()
             return
         }
@@ -584,7 +584,10 @@ class TtLiveController(private val context: Context, private val where: String) 
             .distinctBy { it.first.url }
         val candidates = jellyfin.map { TtVoice.Candidate(TtLiveTv.label(it), it.name.orEmpty(), it.channelNumber, it) } +
             m3u.map { (c, list) -> TtVoice.Candidate(c.name, c.name, null, c to list) }
-        when (val hit = TtVoice.best(query, candidates, minScore)?.value) {
+        // eindeutiger Sender zuerst; sonst Film/Serie aus der Mediathek; sonst (eigene Sitzung) auch ein schwacher Sendertreffer
+        val strong = TtVoice.best(query, candidates, maxOf(minScore, VOICE_MIN_SCORE))
+        if (strong == null && playVoiceMedia(query, VOICE_MEDIA_MIN_SCORE)) return true
+        when (val hit = (strong ?: TtVoice.best(query, candidates, minScore))?.value) {
             is BaseItemDto -> {
                 browser.close()
                 play(hit)
@@ -597,10 +600,33 @@ class TtLiveController(private val context: Context, private val where: String) 
                 playDirect(c, if (sameList) m3uChannels else listOf(c), if (sameList) m3uName else list)
             }
             else -> {
-                if (reportMiss) renderer.flash("„$query“ – keinen passenden Sender gefunden")
+                if (reportMiss) renderer.flash("„$query“ – keinen passenden Sender, Film oder Serie gefunden")
                 return false
             }
         }
+        return true
+    }
+
+    /**
+     * Sprachbefehl für die Mediathek: bester Film, beste Serie (nächste ungesehene Folge) oder Folge zum Begriff;
+     * Filme laufen an der Stelle weiter, an der man aufgehört hat. false = nichts Passendes.
+     */
+    private suspend fun playVoiceMedia(query: String, minScore: Int): Boolean {
+        val lib = library ?: return false
+        if (!serverOnline) return false
+        val found = runCatching { lib.searchVideos(TtVoice.searchText(query)) }.onFailure { Timber.w(it, "Sprachsuche Mediathek") }
+            .getOrNull().orEmpty()
+        if (found.isEmpty()) return false
+        // Filme und Serien vor einzelnen Folgen (bei gleicher Übereinstimmung)
+        val ordered = found.sortedBy { if (it.type == org.jellyfin.sdk.model.api.BaseItemKind.EPISODE) 1 else 0 }
+        val hit = TtVoice.best(query, ordered.map { TtVoice.Candidate(it.name.orEmpty(), it.name.orEmpty(), null, it) }, minScore)
+            ?.value as? BaseItemDto ?: return false
+        val item = if (hit.type == org.jellyfin.sdk.model.api.BaseItemKind.SERIES) lib.nextEpisode(hit) ?: return false else hit
+        val ticks = item.userData?.takeIf { it.played != true }?.playbackPositionTicks ?: 0
+        Timber.i("Sprachbefehl Mediathek: %s -> %s", query, item.name)
+        browser.close()
+        playMedia(item, listOf(item), ticks)
+        renderer.flash("▶ ${TtLibrary.title(item)}")
         return true
     }
 
@@ -1060,6 +1086,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
 
         private const val VOICE_MIN_SCORE = 70
+        private const val VOICE_MEDIA_MIN_SCORE = 50
 
         private const val MAX_RETRIES = 6
         private const val QUICK_CHECK_MS = 4_000L
