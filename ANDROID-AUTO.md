@@ -39,9 +39,10 @@ Nach jedem Neustart des Handys muss Shizuku-Next neu gestartet werden (ohne Root
 ### 2. Jellyfin AA mit KingInstaller installieren
 
 1. [KingInstaller](https://github.com/fcaronte/KingInstaller) installieren und ihm in Shizuku-Next die Berechtigung erteilen.
-2. Falls Jellyfin AA schon installiert ist: **deinstallieren**, damit die Neuinstallation einen frischen Installationseintrag bekommt. Achtung: Dabei gehen die Einstellungen verloren (Server-Anmeldung, eigene M3U-Listen, Fahrt-Sperre).
+2. Falls Jellyfin AA schon installiert ist: zuerst unter *Einstellungen → Android Auto → Einstellungen exportieren* sichern (ab aa.19), dann **deinstallieren**, damit die Neuinstallation einen frischen Installationseintrag bekommt. Nach der Neuinstallation mit *Einstellungen importieren* zurückholen (M3U-Listen, Favoriten, Fahrt-Sperre, Ton-Versatz). Die Server-Anmeldung wird nicht gesichert.
 3. `jellyfin-AA-<version>.apk` mit KingInstaller installieren: zuerst die klassische Methode, sonst mit dem Schalter **„Shizuku Trick“**.
-4. In Android Auto unter **Launcher anpassen** prüfen, dass „Live TV + Karte“ und „Live TV Vollbild“ eingeschaltet sind.
+4. Ab aa.19 zeigt die App den Installationsweg selbst an: *Einstellungen → Android Auto → Installation für Android Auto* („✓ Richtig installiert“ bzw. „⚠ Normal installiert“). Ist sie falsch installiert, warnt sie zusätzlich einmal beim Start.
+5. In Android Auto unter **Launcher anpassen** prüfen, dass „Live TV + Karte“ und „Live TV Vollbild“ eingeschaltet sind.
 
 ### 3. Prüfen (optional, per adb)
 
@@ -60,7 +61,7 @@ Steht dort `initiatingPackageName=com.android.shell` oder `installerPackageName=
 
 ### 4. Updates
 
-Neue Versionen **immer mit KingInstaller** über die vorhandene App installieren. Dabei bleiben die Einstellungen erhalten, und der Play-Store-Eintrag bleibt bestehen. Ein Update auf anderem Weg (Datei antippen, `adb install`, Update aus einem anderen Store) macht den Eintrag kaputt. Dann fehlt die App im Auto wieder, bis sie erneut mit KingInstaller installiert wird.
+Neue Versionen **immer mit KingInstaller** über die vorhandene App installieren. Ab aa.19 geht das aus der App heraus: Sie sucht beim Start (höchstens alle 12 Stunden) oder unter *Einstellungen → Android Auto → Nach Updates suchen* auf GitHub nach einer neuen Version, lädt sie, prüft die Prüfsumme und übergibt sie direkt an KingInstaller (Shizuku-Next muss laufen). Dabei bleiben die Einstellungen erhalten, und der Play-Store-Eintrag bleibt bestehen. Ein Update auf anderem Weg (Datei antippen, `adb install`, Update aus einem anderen Store) macht den Eintrag kaputt. Dann fehlt die App im Auto wieder, bis sie erneut mit KingInstaller installiert wird.
 
 ## Getestet
 

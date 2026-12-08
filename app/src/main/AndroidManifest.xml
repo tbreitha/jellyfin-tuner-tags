@@ -104,6 +104,17 @@
             android:grantUriPermissions="true"
             android:readPermission="android.permission.MEDIA_CONTENT_CONTROL" />
 
+        <!-- Tuner-Tags: geladene Updates an KingInstaller übergeben -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.tt-files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/tt_file_paths" />
+        </provider>
+
         <receiver android:name="org.jellyfin.mobile.downloads.DownloadBroadcastReceiver" />
 
         <!-- Tuner-Tags: Android Auto Live TV (nur sichtbar mit "Unbekannte Quellen" in den Android-Auto-Entwickleroptionen) -->

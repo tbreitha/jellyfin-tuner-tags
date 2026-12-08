@@ -101,6 +101,35 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         override fun seekToNextMediaItem() = onSkip(1)
         override fun seekToPrevious() = onSkip(-1)
         override fun seekToPreviousMediaItem() = onSkip(-1)
+
+        // Sprachbefehle („spiele ZDF“) kommen als neue Liste mit Suchbegriff – die Suche erledigt [onVoice],
+        // der laufende Stream darf dabei nicht ersetzt oder geleert werden
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>) = Unit
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>, resetPosition: Boolean) = Unit
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long) = Unit
+        override fun setMediaItem(mediaItem: MediaItem) = Unit
+        override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) = Unit
+        override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) = Unit
+        override fun addMediaItems(mediaItems: MutableList<MediaItem>) = Unit
+        override fun addMediaItems(index: Int, mediaItems: MutableList<MediaItem>) = Unit
+    }
+
+    /** Sprachbefehl mit Suchbegriff („Hey Google, spiele ZDF auf Jellyfin AA“). */
+    var onVoice: (String) -> Unit = {}
+
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): com.google.common.util.concurrent.ListenableFuture<MutableList<MediaItem>> {
+            val query = mediaItems.firstNotNullOfOrNull { it.requestMetadata.searchQuery?.takeIf(String::isNotBlank) }
+            if (query != null) {
+                Timber.i("Sprachbefehl: %s", query)
+                scope.launch { onVoice(query) }
+            }
+            return com.google.common.util.concurrent.Futures.immediateFuture(mutableListOf())
+        }
     }
 
     // Mediensitzung nur solange dieser Player wirklich spielt: beide Einstiege (Vollbild / geteilt) haben je einen
@@ -132,7 +161,10 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     private fun openSession() {
         if (session != null) return
         session = runCatching {
-            MediaSession.Builder(context, sessionPlayer).setId("jellyfin-aa-live-tv-${System.identityHashCode(this)}").build()
+            MediaSession.Builder(context, sessionPlayer)
+                .setId("jellyfin-aa-live-tv-${System.identityHashCode(this)}")
+                .setCallback(sessionCallback)
+                .build()
         }.onFailure { Timber.w(it, "Mediensitzung") }.getOrNull()
     }
 
@@ -159,19 +191,37 @@ class TtAutoPlayer(context: Context) : KoinComponent {
 
     private var progressJob: Job? = null
 
+    /** Läuft wirklich (Bild/Ton kommen) – für das automatische Neuverbinden. */
+    var onPlaying: () -> Unit = {}
+
+    // hängt der Stream (Puffern ohne Ende, z. B. Funkloch ohne Fehlermeldung)? -> wie ein Fehler behandeln
+    private var stallJob: Job? = null
+
     init {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Timber.e(error, "Auto-Wiedergabe")
+                stallJob?.cancel()
                 onError(error.errorCodeName)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && currentItem != null) onEnded()
+                stallJob?.cancel()
+                if (state == Player.STATE_BUFFERING && (current != null || currentItem != null)) {
+                    stallJob = scope.launch {
+                        delay(STALL_MS)
+                        if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
+                            Timber.w("Auto-Wiedergabe hängt seit %d s", STALL_MS / 1000)
+                            onError("Stream hängt")
+                        }
+                    }
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (currentItem != null) reportProgress()
+                if (isPlaying) onPlaying()
             }
         })
     }
@@ -404,6 +454,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
 
     /** Wiedergabe beenden und beim Server melden (Transkodierung/Live-Stream werden freigegeben). */
     fun stop() {
+        stallJob?.cancel()
         closeSession()
         if (direct != null) {
             direct = null
@@ -453,5 +504,6 @@ class TtAutoPlayer(context: Context) : KoinComponent {
 
     private companion object {
         const val PROGRESS_MS = 10_000L
+        const val STALL_MS = 20_000L
     }
 }

@@ -37,10 +37,18 @@ import org.jellyfin.mobile.utils.extensions.requireMainActivity
 import org.jellyfin.mobile.utils.isPackageInstalled
 import org.jellyfin.mobile.utils.withThemedContext
 import org.koin.android.ext.android.inject
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jellyfin.mobile.tt.TtBackup
+import org.jellyfin.mobile.tt.TtInstall
+import org.jellyfin.mobile.tt.auto.TtFavorites
 
 class SettingsFragment : Fragment(), BackPressInterceptor {
 
     private val appPreferences: AppPreferences by inject()
+    private val apiClient: org.jellyfin.sdk.api.client.ApiClient by inject()
     private val storageManager: StorageManager by inject()
 
     private val storageLocationPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -56,6 +64,66 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
     }
 
     // Tuner-Tags: Fahrt-Sperre eingeschaltet -> „Live TV + Karte“ erkennt die Fahrt per GPS und braucht den genauen Standort
+    // Tuner-Tags: Android-Auto-Einstellungen sichern / zurückholen
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) exportSettings(uri)
+    }
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importSettings(uri)
+    }
+
+    private fun exportSettings(uri: android.net.Uri) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val server = apiClient.baseUrl
+            val result = runCatching { withContext(Dispatchers.IO) { TtBackup.export(requireContext(), uri, server) } }
+            android.widget.Toast.makeText(
+                requireContext(),
+                result.fold({ "Gesichert ($it Einträge) – vor dem Neuinstallieren gut aufheben." }, { "Sichern fehlgeschlagen: ${it.message}" }),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun importSettings(uri: android.net.Uri) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { TtBackup.import(requireContext(), uri) } }
+            val message = result.fold(
+                { r ->
+                    "${r.count} Einstellungen übernommen (${r.m3uLists} M3U-Listen)." +
+                        (r.server?.let { "\n\nServer-Adresse aus der Sicherung: $it\nDie Anmeldung beim Server wird nicht gesichert – bitte in der App anmelden." } ?: "")
+                },
+                { "Zurückholen fehlgeschlagen: ${it.message}" },
+            )
+            android.app.AlertDialog.Builder(requireContext())
+                .setTitle("Einstellungen zurückholen")
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
+    private fun editFavorites() {
+        val context = requireContext()
+        val favs = TtFavorites.favorites(context)
+        if (favs.isEmpty()) {
+            android.app.AlertDialog.Builder(context)
+                .setTitle("Favoriten im Auto")
+                .setMessage("Noch keine Favoriten. Im Auto in der Senderliste oben „☆ … als Favorit merken“ antippen.")
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        val checked = BooleanArray(favs.size)
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Favoriten entfernen")
+            .setMultiChoiceItems(favs.map { f -> f.name + (f.list?.let { " ($it)" } ?: "") }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Entfernen") { _, _ ->
+                TtFavorites.remove(context, favs.filterIndexed { i, _ -> checked[i] }.map { it.key }.toSet())
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // kein genauer Standort (abgelehnt, nur „ungefähr“ oder Dialog gesperrt): App-Einstellungen öffnen
         if (!hasFineLocation()) {
@@ -297,6 +365,47 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        pref(PREF_TT_INSTALL) {
+            title = "Installation für Android Auto"
+            summary = TtInstall.sourceText(requireContext())
+            onClick {
+                TtInstall.openGuide(requireContext())
+                false
+            }
+        }
+        pref(PREF_TT_UPDATE) {
+            title = "Nach Updates suchen"
+            summary = "Installiert: ${org.jellyfin.mobile.BuildConfig.VERSION_NAME}. Neue Versionen werden direkt an KingInstaller übergeben."
+            onClick {
+                android.widget.Toast.makeText(requireContext(), "Suche nach Updates …", android.widget.Toast.LENGTH_SHORT).show()
+                viewLifecycleOwner.lifecycleScope.launch { TtInstall.manualCheck(requireActivity()) }
+                false
+            }
+        }
+        pref(PREF_TT_FAVORITES) {
+            title = "Favoriten im Auto"
+            summary = "Im Auto in jeder Senderliste oben „☆ als Favorit merken“. Hier entfernen."
+            onClick {
+                editFavorites()
+                false
+            }
+        }
+        pref(PREF_TT_EXPORT) {
+            title = "Einstellungen exportieren"
+            summary = "M3U-Listen, Favoriten, Fahrt-Sperre, Ton-Versatz usw. als Datei sichern – z. B. vor dem Neuinstallieren mit KingInstaller."
+            onClick {
+                exportLauncher.launch(TtBackup.fileName())
+                false
+            }
+        }
+        pref(PREF_TT_IMPORT) {
+            title = "Einstellungen importieren"
+            summary = "Gesicherte Datei wieder einlesen."
+            onClick {
+                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                false
+            }
+        }
         pref(PREF_TT_M3U_LISTS) {
             title = "Eigene M3U-Listen"
             summary = "Listen mit Name und Adresse anlegen – im Auto unter „Eigene Listen (M3U)“, spielen direkt ohne Jellyfin-Server."
@@ -386,5 +495,10 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_TT_YOUTUBE_LOGIN = "pref_tt_youtube_login"
         const val PREF_TT_M3U_LISTS = "pref_tt_m3u_lists"
         const val PREF_TT_YOUTUBE_LOGOUT = "pref_tt_youtube_logout"
+        const val PREF_TT_INSTALL = "pref_tt_install"
+        const val PREF_TT_UPDATE = "pref_tt_update"
+        const val PREF_TT_FAVORITES = "pref_tt_favorites"
+        const val PREF_TT_EXPORT = "pref_tt_export"
+        const val PREF_TT_IMPORT = "pref_tt_import"
     }
 }

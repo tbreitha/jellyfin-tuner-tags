@@ -413,6 +413,9 @@ class TtSurfaceRenderer(
         v.audioTime.text = v.rest.text
     }
 
+    /** Steht gerade ein Hinweistext da? */
+    fun hasMessage(): Boolean = message != null
+
     /** Hinweistext mittig (null = keiner). */
     fun setMessage(text: String?) {
         message = text

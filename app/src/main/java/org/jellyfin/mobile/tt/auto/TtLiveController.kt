@@ -114,20 +114,19 @@ class TtLiveController(private val context: Context, private val where: String) 
         TtCrashReport.install(api)
         renderer.onTap = { toggleInfo() }
         renderer.onSwipe = { zap(it) }
-        autoPlayer.onError = { code ->
-            renderer.hideLoading()
-            renderer.setMessage("Sender kann gerade nicht abgespielt werden\n($code)")
-        }
+        autoPlayer.onError = { code -> playbackFailed(code) }
+        autoPlayer.onPlaying = { playingNow() }
+        autoPlayer.onVoice = { query -> playByVoice(query) }
         // Lenkradtasten / Titel vor-zurück am Autoradio schalten Sender um (bei YouTube nicht)
         autoPlayer.onSkip = { step -> if (!youtubeActive) zap(step) }
         // M3U-Sender laufen über VLC: Bildfläche, Ladeanzeige, Bildformat, Fehler
         autoPlayer.onVlcActive = { on -> renderer.setExternalVideo(if (on) { t -> autoPlayer.vlc.setView(t) } else null) }
         autoPlayer.vlc.onFirstFrame = { renderer.hideLoading() }
         autoPlayer.vlc.onAspect = { renderer.setVideoAspect(it) }
-        autoPlayer.vlc.onError = { text ->
-            renderer.hideLoading()
-            renderer.setMessage("Sender kann gerade nicht abgespielt werden\n($text)")
-        }
+        autoPlayer.vlc.onError = { text -> playbackFailed(text) }
+        autoPlayer.vlc.onPlaying = { playingNow() }
+        alive.add(this)
+        registerNetwork()
         // Mediathek: nach dem Ende automatisch das Nächste aus der Warteschlange
         autoPlayer.onEnded = { if (!skipMedia(1)) mediaFinished() }
     }
@@ -162,6 +161,8 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     fun release() {
         if (active === this) active = null
+        alive.remove(this)
+        unregisterNetwork()
         renderer.setYouTube(null)
         scope.cancel()
         renderer.release()
@@ -294,6 +295,8 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** M3U-Sender direkt abspielen; [channels] = seine Liste (Kanal +/− schaltet darin). */
     fun playDirect(channel: TtM3uChannel, channels: List<TtM3uChannel>, listName: String) {
         stopped = false
+        cancelRetry(channel.url)
+        TtFavorites.played(context, channel.asFav(listName))
         if (youtubeActive) {
             youtubeActive = false
             renderer.setYouTube(null)
@@ -315,11 +318,213 @@ class TtLiveController(private val context: Context, private val where: String) 
         onChanged()
     }
 
+    // ---------- automatisch neu verbinden (Funkloch, Tunnel, Stream abgerissen) ----------
+
+    private var retryKey: String? = null
+    private var retryCount = 0
+    private var retryJob: kotlinx.coroutines.Job? = null
+    private var waitingForNetwork = false
+    private var playingSince = 0L
+    private var lastMediaPositionMs = 0L
+
+    /** Neuer Sender/Titel von Hand gewählt: laufende Wiederholversuche verwerfen (gleicher Sender: Zähler bleibt). */
+    private fun cancelRetry(key: String?) {
+        retryJob?.cancel()
+        retryJob = null
+        waitingForNetwork = false
+        if (key != retryKey) {
+            retryKey = key
+            retryCount = 0
+        }
+    }
+
+    private fun playingNow() {
+        if (playingSince == 0L) playingSince = System.currentTimeMillis()
+        if (autoPlayer.currentItem != null) lastMediaPositionMs = autoPlayer.positionMs
+        if (retryCount > 0 && renderer.hasMessage()) renderer.setMessage(if (moving) movingMessage else null)
+    }
+
+    private fun currentKey(): String? = when {
+        youtubeActive || stopped -> null
+        autoPlayer.direct != null -> autoPlayer.direct?.url
+        autoPlayer.currentItem != null -> autoPlayer.currentItem?.id?.toString()
+        else -> autoPlayer.current?.id?.toString()
+    }
+
+    /** Wiedergabe abgebrochen: mit wachsender Pause neu verbinden; ohne Netz warten, bis es zurück ist. */
+    private fun playbackFailed(reason: String) {
+        renderer.hideLoading()
+        val key = currentKey()
+        if (key == null) {
+            renderer.setMessage("Kann gerade nicht abgespielt werden\n($reason)")
+            return
+        }
+        if (autoPlayer.currentItem != null) lastMediaPositionMs = maxOf(lastMediaPositionMs, autoPlayer.positionMs)
+        // lief der Stream eine Weile stabil, ist das ein neuer Abriss -> wieder von vorn zählen
+        if (key != retryKey || (playingSince > 0 && System.currentTimeMillis() - playingSince > STABLE_MS)) retryCount = 0
+        retryKey = key
+        playingSince = 0
+        retryJob?.cancel()
+        if (!networkAvailable()) {
+            waitingForNetwork = true
+            renderer.setMessage("Keine Internetverbindung – geht automatisch weiter, sobald das Netz wieder da ist.")
+            return
+        }
+        if (retryCount >= MAX_RETRIES) {
+            // aufgegeben; ein Netzwechsel (z. B. anderes WLAN/Mobilfunk) startet trotzdem noch einmal
+            waitingForNetwork = true
+            renderer.setMessage("Sender kann gerade nicht abgespielt werden\n($reason)")
+            return
+        }
+        val wait = RETRY_DELAYS[retryCount.coerceAtMost(RETRY_DELAYS.size - 1)]
+        retryCount++
+        Timber.i("Neu verbinden %d/%d in %d ms (%s)", retryCount, MAX_RETRIES, wait, reason)
+        renderer.setMessage("Verbindung unterbrochen – neuer Versuch ($retryCount von $MAX_RETRIES) …")
+        retryJob = scope.launch {
+            kotlinx.coroutines.delay(wait)
+            restartCurrent()
+        }
+    }
+
+    /** Dasselbe noch einmal starten (Sender, M3U-Sender oder Film an der letzten Stelle). */
+    private fun restartCurrent() {
+        if (stopped || youtubeActive) return
+        val key = retryKey
+        autoPlayer.direct?.let { d ->
+            if (d.url == key) playDirect(d, m3uChannels, m3uName)
+            return
+        }
+        autoPlayer.currentItem?.let { item ->
+            if (item.id.toString() == key) playMedia(item, queue.ifEmpty { listOf(item) }, lastMediaPositionMs * 10_000)
+            return
+        }
+        autoPlayer.current?.let { c -> if (c.id.toString() == key) play(c) }
+    }
+
+    private val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun networkAvailable(): Boolean {
+        val cm = connectivity ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun registerNetwork() {
+        val cm = connectivity ?: return
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch {
+                    if (!waitingForNetwork) return@launch
+                    waitingForNetwork = false
+                    retryCount = 0
+                    Timber.i("Netz wieder da – neu verbinden")
+                    renderer.setMessage("Netz wieder da – verbinde …")
+                    restartCurrent()
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(callback) }.onSuccess { networkCallback = callback }
+    }
+
+    private fun unregisterNetwork() {
+        networkCallback?.let { cb -> runCatching { connectivity?.unregisterNetworkCallback(cb) } }
+        networkCallback = null
+    }
+
+    // ---------- Favoriten und zuletzt gesehen ----------
+
+    /** Eintrag für den laufenden Sender (Jellyfin oder M3U); null bei Mediathek/YouTube/gestoppt. */
+    fun currentFav(): TtFav? {
+        if (youtubeActive || stopped || mediaActive) return null
+        autoPlayer.direct?.let { return it.asFav(m3uName) }
+        val c = autoPlayer.current ?: return null
+        return c.asFav(tv?.logoUrl(c))
+    }
+
+    fun isFavorite(fav: TtFav): Boolean = TtFavorites.isFavorite(context, fav)
+
+    /** Laufenden Sender zu den Favoriten bzw. heraus. */
+    fun toggleFavorite(fav: TtFav) {
+        val now = TtFavorites.toggle(context, fav)
+        renderer.flash(if (now) "★ ${fav.name} ist jetzt Favorit" else "${fav.name} aus den Favoriten entfernt")
+    }
+
+    fun favorites(): List<TtFav> = TtFavorites.favorites(context)
+    fun recent(): List<TtFav> = TtFavorites.recent(context)
+
+    /** Jellyfin-Sender zu Favoriten/Verlauf laden (laufende Sendung, Logo). */
+    fun loadFavChannels(favs: List<TtFav>, onLoaded: (Map<UUID, BaseItemDto>) -> Unit) {
+        val t = tv ?: return onLoaded(emptyMap())
+        val ids = favs.mapNotNull { it.channelId }
+        scope.launch {
+            val map = runCatching { t.channelsById(ids) }.getOrDefault(emptyMap())
+            onLoaded(map)
+            loadLogos(map.values.toList()) { browser.refreshCurrent() }
+        }
+    }
+
+    /** Favorit/Verlaufseintrag abspielen; M3U-Sender schalten mit Kanal +/− innerhalb von [group]. */
+    fun playFav(fav: TtFav, group: List<TtFav>, groupName: String) {
+        if (fav.isM3u) {
+            val channels = group.filter { it.isM3u }.map { it.asM3u() }
+            playDirect(fav.asM3u(), channels, fav.list ?: groupName)
+            m3uName = groupName
+            return
+        }
+        val t = tv ?: return renderer.setMessage("Jellyfin-Server nicht erreichbar")
+        val id = fav.channelId ?: return
+        val known = t.channel(id)
+        if (known != null) return play(known)
+        scope.launch {
+            val c = runCatching { t.channelsById(listOf(id))[id] }.getOrNull()
+            if (c != null) play(c) else renderer.setMessage("${fav.name} gibt es nicht mehr")
+        }
+    }
+
+    // ---------- Sprachbefehle ----------
+
+    /** „Hey Google, spiele ZDF auf Jellyfin AA“ an die laufende Live-TV-Sitzung: Sender suchen und starten. */
+    fun playByVoice(query: String) {
+        scope.launch { playVoice(query, minScore = 1, reportMiss = true) }
+    }
+
+    /** Passenden Sender suchen (Jellyfin, aktuelle M3U-Liste, Favoriten, zuletzt gesehen) und starten; false = keiner. */
+    suspend fun playVoice(query: String, minScore: Int, reportMiss: Boolean): Boolean {
+        val t = tv
+        val jellyfin = if (t != null) runCatching { t.channels() + t.allChannels() }.getOrDefault(emptyList()).distinctBy { it.id } else emptyList()
+        val m3u = (m3uChannels.map { it to m3uName } +
+            (favorites() + recent()).filter { it.isM3u }.map { it.asM3u() to (it.list ?: "Favoriten") })
+            .distinctBy { it.first.url }
+        val candidates = jellyfin.map { TtVoice.Candidate(TtLiveTv.label(it), it.name.orEmpty(), it.channelNumber, it) } +
+            m3u.map { (c, list) -> TtVoice.Candidate(c.name, c.name, null, c to list) }
+        when (val hit = TtVoice.best(query, candidates, minScore)?.value) {
+            is BaseItemDto -> {
+                browser.close()
+                play(hit)
+            }
+            is Pair<*, *> -> {
+                val c = hit.first as TtM3uChannel
+                val list = hit.second as String
+                browser.close()
+                val sameList = m3uChannels.any { it.url == c.url }
+                playDirect(c, if (sameList) m3uChannels else listOf(c), if (sameList) m3uName else list)
+            }
+            else -> {
+                if (reportMiss) renderer.flash("„$query“ – keinen passenden Sender gefunden")
+                return false
+            }
+        }
+        return true
+    }
+
     // ---------- Bedienung ----------
 
     fun play(channel: BaseItemDto) {
         val t = tv ?: return
         stopped = false
+        cancelRetry(channel.id.toString())
+        TtFavorites.played(context, channel.asFav(t.logoUrl(channel)))
         if (youtubeActive) {
             youtubeActive = false
             renderer.setYouTube(null)
@@ -341,8 +546,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         scope.launch {
             autoPlayer.play(channel, t.bitrate, TtLiveTv.nowText(channel)).onFailure {
                 Timber.e(it, "Wiedergabe")
-                renderer.hideLoading()
-                renderer.setMessage("Sender kann nicht abgespielt werden")
+                playbackFailed(it.message ?: it.javaClass.simpleName)
             }
             onChanged()
         }
@@ -463,6 +667,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Stopp-Knopf: Stream und Ton beenden (beim Server abmelden) und die Übersicht zeigen. */
     fun stopToHome() {
+        cancelRetry(null)
         if (youtubeActive) {
             youtube.pause()
             youtubeActive = false
@@ -540,6 +745,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     fun playMedia(item: BaseItemDto, list: List<BaseItemDto>, startTicks: Long = 0) {
         val t = tv ?: return
         stopped = false
+        cancelRetry(item.id.toString())
         if (youtubeActive) {
             youtubeActive = false
             renderer.setYouTube(null)
@@ -560,8 +766,7 @@ class TtLiveController(private val context: Context, private val where: String) 
             }
             autoPlayer.playItem(item, t.bitrate, startTicks).onFailure {
                 Timber.e(it, "Mediathek-Wiedergabe")
-                renderer.hideLoading()
-                renderer.setMessage("Kann nicht abgespielt werden")
+                playbackFailed(it.message ?: it.javaClass.simpleName)
             }
             onChanged()
         }
@@ -632,6 +837,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** YouTube öffnen: Live-TV wird beendet (beim Server abgemeldet), dieselbe Fläche zeigt YouTube. */
     fun openYouTube() {
         if (youtubeActive) return
+        cancelRetry(null)
         stopped = false
         active?.takeIf { it !== this }?.takeOver()
         active = this
@@ -722,5 +928,24 @@ class TtLiveController(private val context: Context, private val where: String) 
 
         // Variante, die gerade spielt
         private var active: TtLiveController? = null
+
+        // geöffnete Einstiege (für Sprachbefehle über die Mediathek-Sitzung)
+        private val alive = ArrayList<TtLiveController>()
+
+        /**
+         * Sprachbefehl aus der Medien-App („Hey Google, spiele ZDF auf Jellyfin AA“): ist ein Live-TV-Einstieg offen,
+         * dort den passenden Sender starten. false = kein Einstieg offen (dann sucht die Mediathek wie bisher).
+         */
+        suspend fun handleVoice(query: String): Boolean = kotlinx.coroutines.withContext(Dispatchers.Main) {
+            val target = active?.takeIf { it in alive } ?: alive.lastOrNull() ?: return@withContext false
+            // nur eindeutige Treffer – sonst war vermutlich Musik gemeint („spiele Beatles“)
+            target.playVoice(query, minScore = VOICE_MIN_SCORE, reportMiss = false)
+        }
+
+        private const val VOICE_MIN_SCORE = 70
+
+        private const val MAX_RETRIES = 6
+        private val RETRY_DELAYS = longArrayOf(1_500, 3_000, 5_000, 8_000, 12_000, 20_000)
+        private const val STABLE_MS = 30_000L
     }
 }

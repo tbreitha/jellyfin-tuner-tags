@@ -28,6 +28,10 @@ import org.jellyfin.mobile.R
  * Ohne Vorlagen gibt es keine Begrenzung der Tiefe (Serie → Staffel → Folge) oder der Länge der Listen.
  */
 class TtBrowser(private val live: TtLiveController) {
+    private companion object {
+        const val FAV_ROW = "laufender Sender"
+    }
+
     class Row(
         val title: String,
         val subtitle: String? = null,
@@ -45,7 +49,7 @@ class TtBrowser(private val live: TtLiveController) {
         var selection = 0
     }
 
-    private enum class Kind { HOME, CHANNELS, TAGS, LIBRARY, M3U }
+    private enum class Kind { HOME, CHANNELS, TAGS, LIBRARY, M3U, FAV }
 
     private val stack = ArrayList<Page>()
 
@@ -75,6 +79,12 @@ class TtBrowser(private val live: TtLiveController) {
                     close()
                 }
             },
+            live.favorites().takeIf { it.isNotEmpty() }?.let { f ->
+                Row("Favoriten", "${f.size} Sender", image = { tileFav() }, browsable = true) { showFavorites() }
+            },
+            live.recent().takeIf { it.isNotEmpty() }?.let { r ->
+                Row("Zuletzt gesehen", r.take(3).joinToString(", ") { it.name }, image = { tileRecent() }, browsable = true) { showRecent() }
+            },
             // Jellyfin-Inhalte nur mit Server-Verbindung
             live.tv?.let { Row("Live TV", "Senderliste", image = { tileTv() }, browsable = true) { showChannels() } },
             live.tv?.let { Row("Mediathek", "Filme, Serien, Musik", image = { tileLibrary() }, browsable = true) { showLibrary() } },
@@ -94,7 +104,7 @@ class TtBrowser(private val live: TtLiveController) {
         push(Page(live.tv?.selectedList?.ifBlank { null } ?: "Alle Sender", Kind.CHANNELS))
         val page = stack.last()
         live.loadChannels { list ->
-            page.rows = list.map { c ->
+            page.rows = listOfNotNull(favoriteRow()) + list.map { c ->
                 val now = TtLiveTv.nowText(c)
                 val rest = TtLiveTv.remainingMinutes(c)?.let { min -> if (min < 60) "noch $min Min." else "noch ${min / 60}:${"%02d".format(min % 60)} Std." }
                 Row(
@@ -106,7 +116,7 @@ class TtBrowser(private val live: TtLiveController) {
                     close()
                 }
             }
-            page.selection = (list.indexOfFirst { it.id == live.currentChannelId } - 1).coerceAtLeast(0)
+            page.selection = list.indexOfFirst { it.id == live.currentChannelId }.coerceAtLeast(0)
             live.loadLogos(list) { refresh() }
             refresh(scroll = true)
         }
@@ -127,7 +137,71 @@ class TtBrowser(private val live: TtLiveController) {
         }
     }
 
+    /** Oberste Zeile der Senderlisten: laufenden Sender als Favorit merken bzw. entfernen. */
+    private fun favoriteRow(): Row? {
+        val fav = live.currentFav() ?: return null
+        val isFav = live.isFavorite(fav)
+        return Row(
+            if (isFav) "★ ${fav.name} aus den Favoriten entfernen" else "☆ ${fav.name} als Favorit merken",
+            FAV_ROW,
+            image = { tileFav() },
+        ) {
+            live.toggleFavorite(fav)
+            rebuildCurrent()
+        }
+    }
+
+    /** Favoriten: Jellyfin- und M3U-Sender gemischt, in der gespeicherten Reihenfolge. */
+    fun showFavorites() {
+        if (stack.lastOrNull()?.kind != Kind.HOME) stack.clear()
+        push(Page("Favoriten", Kind.FAV))
+        fillFavs(stack.last(), live.favorites(), "Favoriten", withToggle = true)
+    }
+
+    private fun showRecent() {
+        push(Page("Zuletzt gesehen", Kind.FAV))
+        fillFavs(stack.last(), live.recent(), "Zuletzt gesehen", withToggle = false)
+    }
+
+    private fun fillFavs(page: Page, favs: List<TtFav>, groupName: String, withToggle: Boolean) {
+        val m3u = favs.filter { it.isM3u }.map { it.asM3u() }
+        live.loadM3uLogos(m3u) { refresh() }
+        live.loadFavChannels(favs) { items ->
+            val currentKey = live.currentFav()?.key
+            page.rows = (if (withToggle) listOfNotNull(favoriteRow()) else emptyList()) + favs.map { f ->
+                val item = f.channelId?.let { items[it] }
+                Row(
+                    title = if (f.key == currentKey) "▶ ${f.name}" else f.name,
+                    subtitleOf = {
+                        if (item != null) TtLiveTv.nowText(item) else if (f.isM3u) m3uSubtitle(f.asM3u()) ?: f.list else null
+                    },
+                    image = { if (f.isM3u) live.m3uLogos[f.url] else f.channelId?.let { live.logos[it] } },
+                ) {
+                    live.playFav(f, favs, groupName)
+                    close()
+                }
+            }
+            refresh(scroll = true)
+        }
+    }
+
+    /** Aktuelle Seite neu aufbauen (nach Favoriten-Änderung). */
+    private fun rebuildCurrent() {
+        val page = stack.lastOrNull() ?: return
+        when (page.kind) {
+            Kind.CHANNELS -> { stack.removeAt(stack.size - 1); showChannels() }
+            Kind.FAV -> { stack.removeAt(stack.size - 1); showFavorites() }
+            Kind.M3U -> {
+                page.rows = page.rows?.let { rows -> listOfNotNull(favoriteRow()) + rows.filter { it.subtitle != FAV_ROW } }
+                refresh()
+            }
+            else -> refresh()
+        }
+    }
+
     // Kacheln der Übersicht (Farbverläufe passend zu den Diensten)
+    private fun tileFav() = live.tile(R.drawable.ic_tt_star, Color.rgb(0xFA, 0xCC, 0x15), Color.rgb(0xCA, 0x8A, 0x04))
+    private fun tileRecent() = live.tile(R.drawable.ic_tt_history, Color.rgb(0x60, 0xA5, 0xFA), Color.rgb(0x1D, 0x4E, 0xD8))
     private fun tileTv() = live.tile(R.drawable.ic_tt_tv, Color.rgb(0xFB, 0x92, 0x3C), Color.rgb(0xC2, 0x41, 0x0C))
     private fun tileLibrary() = live.tile(R.drawable.ic_tt_library, Color.rgb(0xAA, 0x5C, 0xC3), Color.rgb(0x00, 0xA4, 0xDC))
     private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
@@ -175,7 +249,7 @@ class TtBrowser(private val live: TtLiveController) {
                     if (rest.isEmpty()) emptyList() else listOf(Row("Ohne Gruppe", "${rest.size} Sender", hasImage = false, browsable = true) { showM3uChannels(list.name, rest) })
                 }
             } else {
-                m3uRows(list.name, all)
+                listOfNotNull(favoriteRow()) + m3uRows(list.name, all)
             }
             refresh(scroll = true)
         }
@@ -183,7 +257,7 @@ class TtBrowser(private val live: TtLiveController) {
 
     private fun showM3uChannels(title: String, channels: List<TtM3uChannel>) {
         push(Page(title, Kind.M3U))
-        stack.last().rows = m3uRows(title, channels)
+        stack.last().rows = listOfNotNull(favoriteRow()) + m3uRows(title, channels)
         refresh(scroll = true)
     }
 
@@ -360,7 +434,7 @@ class TtBrowser(private val live: TtLiveController) {
             when (page.kind) {
                 Kind.CHANNELS -> { text = "Liste wechseln"; visibility = View.VISIBLE }
                 Kind.LIBRARY -> { text = "Suchen"; visibility = View.VISIBLE }
-                Kind.TAGS, Kind.HOME, Kind.M3U -> visibility = View.GONE
+                Kind.TAGS, Kind.HOME, Kind.M3U, Kind.FAV -> visibility = View.GONE
             }
         }
         val loading = page.rows == null

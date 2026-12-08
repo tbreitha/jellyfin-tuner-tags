@@ -144,6 +144,12 @@ class MainActivity : AppCompatActivity() {
 
         // Setup Chromecast
         chromecast.initializePlugin(this)
+
+        // Tuner-Tags: falsch installiert (Android Auto zeigt die App dann nur mit AAWireless)? Neue Version?
+        if (savedInstanceState == null) {
+            org.jellyfin.mobile.tt.TtInstall.warnIfWrongSource(this)
+            lifecycleScope.launch { org.jellyfin.mobile.tt.TtInstall.autoCheck(this@MainActivity) }
+        }
     }
 
     override fun onStart() {

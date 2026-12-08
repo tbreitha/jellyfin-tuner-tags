@@ -76,6 +76,22 @@ class TtLiveTv(context: Context, private val api: ApiClient, private val userId:
         if (!force && channels.isNotEmpty() && list == channelsList && System.currentTimeMillis() - channelsAt < CACHE_MS) {
             return channels
         }
+        if (force) allAt = 0
+        val all = loadAll()
+        val filtered = if (list.isBlank()) all else all.filter { c -> c.tags.orEmpty().any { it.equals(list, ignoreCase = true) } }
+        channels = filtered
+        channelsAt = System.currentTimeMillis()
+        channelsList = list
+        loadNext(filtered)
+        return filtered
+    }
+
+    private var allChannels: List<BaseItemDto> = emptyList()
+    private var allAt = 0L
+
+    /** Alle Sender (unabhängig von der gewählten Liste), 60 s zwischengespeichert. */
+    private suspend fun loadAll(): List<BaseItemDto> {
+        if (allChannels.isNotEmpty() && System.currentTimeMillis() - allAt < CACHE_MS) return allChannels
         val all = withContext(Dispatchers.IO) {
             api.liveTvApi.getLiveTvChannels(
                 userId = userId,
@@ -86,13 +102,19 @@ class TtLiveTv(context: Context, private val api: ApiClient, private val userId:
                 enableImageTypes = listOf(ImageType.PRIMARY),
             ).content.items
         }
-        val filtered = if (list.isBlank()) all else all.filter { c -> c.tags.orEmpty().any { it.equals(list, ignoreCase = true) } }
-        channels = filtered
-        channelsAt = System.currentTimeMillis()
-        channelsList = list
-        loadNext(filtered)
-        return filtered
+        allChannels = all
+        allAt = System.currentTimeMillis()
+        return all
     }
+
+    /** Sender zu IDs (Favoriten, zuletzt gesehen) – auch aus anderen Senderlisten. */
+    suspend fun channelsById(ids: Collection<UUID>): Map<UUID, BaseItemDto> {
+        if (ids.isEmpty()) return emptyMap()
+        return loadAll().filter { it.id in ids }.associateBy { it.id }
+    }
+
+    /** Alle Sender (für die Sprachsuche). */
+    suspend fun allChannels(): List<BaseItemDto> = loadAll()
 
     private suspend fun loadNext(list: List<BaseItemDto>) {
         if (list.isEmpty()) return
@@ -117,7 +139,7 @@ class TtLiveTv(context: Context, private val api: ApiClient, private val userId:
         }.onFailure { Timber.w(it, "Programs") }.getOrDefault(emptyMap())
     }
 
-    fun channel(id: UUID?): BaseItemDto? = channels.firstOrNull { it.id == id }
+    fun channel(id: UUID?): BaseItemDto? = channels.firstOrNull { it.id == id } ?: allChannels.firstOrNull { it.id == id }
 
     /** Nachbarsender in der Liste (step +1 = nächster), am Ende wieder von vorn. */
     fun neighbour(current: UUID?, step: Int): BaseItemDto? {

@@ -375,6 +375,11 @@ class SessionBrowserCallback(
                     val search = firstItem.requestMetadata.searchQuery
                     Timber.d("Search requested $search")
 
+                    // Tuner-Tags: Live TV im Auto offen und der Begriff passt zu einem Sender -> dort umschalten
+                    if (!search.isNullOrBlank() && org.jellyfin.mobile.tt.auto.TtLiveController.handleVoice(search)) {
+                        return@future MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0)
+                    }
+
                     val route = if (search.isNullOrEmpty()) LibraryRoute.Suggested
                     else LibraryRoute.Search(search)
 

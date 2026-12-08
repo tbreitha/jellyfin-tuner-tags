@@ -38,6 +38,32 @@ class TtVlcPlayer(private val context: Context) {
     /** Wiedergabe gescheitert (Text für die Anzeige). */
     var onError: (String) -> Unit = {}
 
+    /** Läuft wirklich (erstes Bild bzw. Zeit läuft weiter) – für das automatische Neuverbinden. */
+    var onPlaying: () -> Unit = {}
+
+    // Wächter: kommt nichts an (kein erstes Bild, Zeit bleibt stehen), gilt der Stream als abgerissen
+    private var pausedByFocus = false
+    private var lastTime = -1L
+    private var lastProgressAt = 0L
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            val now = android.os.SystemClock.elapsedRealtime()
+            val time = runCatching { p.time }.getOrDefault(-1L)
+            if (pausedByFocus || time != lastTime) {
+                if (time != lastTime && lastTime >= 0 && firstFrame) onPlaying()
+                lastTime = time
+                lastProgressAt = now
+            } else if (now - lastProgressAt > (if (firstFrame) STALL_MS else START_MS)) {
+                Log.w(LOG_TAG, "VLC: seit ${(now - lastProgressAt) / 1000} s keine Daten")
+                lastProgressAt = now
+                onError(if (firstFrame) "Stream hängt" else "Keine Daten vom Sender")
+                return
+            }
+            main.postDelayed(this, WATCH_MS)
+        }
+    }
+
     /** Ton-Versatz in ms (+ = Ton später). */
     var audioDelayMs: Int = 0
         set(value) {
@@ -71,15 +97,20 @@ class TtVlcPlayer(private val context: Context) {
                 MediaPlayer.Event.Vout -> if (e.voutCount > 0 && !firstFrame) {
                     firstFrame = true
                     Log.i(LOG_TAG, "VLC: erstes Bild")
-                    main.post { onFirstFrame() }
+                    main.post {
+                        onFirstFrame()
+                        onPlaying()
+                    }
                 }
                 MediaPlayer.Event.Playing -> Log.i(LOG_TAG, "VLC: spielt")
                 MediaPlayer.Event.EncounteredError -> {
                     Log.w(LOG_TAG, "VLC: Fehler bei ${url.substringBefore('?')}")
+                    main.removeCallbacks(watchdog)
                     main.post { onError("Stream lässt sich nicht öffnen") }
                 }
                 MediaPlayer.Event.EndReached -> {
                     Log.w(LOG_TAG, "VLC: Stream zu Ende")
+                    main.removeCallbacks(watchdog)
                     main.post { onError("Stream beendet") }
                 }
             }
@@ -94,6 +125,11 @@ class TtVlcPlayer(private val context: Context) {
         p.media = media
         media.release()
         p.audioDelay = audioDelayMs * 1000L
+        pausedByFocus = false
+        lastTime = -1L
+        lastProgressAt = android.os.SystemClock.elapsedRealtime()
+        main.removeCallbacks(watchdog)
+        main.postDelayed(watchdog, WATCH_MS)
         requestFocus()
         Log.i(LOG_TAG, "VLC: Start ${url.substringBefore('?')}")
         p.play()
@@ -130,6 +166,7 @@ class TtVlcPlayer(private val context: Context) {
     }
 
     fun stop() {
+        main.removeCallbacks(watchdog)
         val p = player ?: return
         player = null
         runCatching {
@@ -158,10 +195,14 @@ class TtVlcPlayer(private val context: Context) {
             .setOnAudioFocusChangeListener { change ->
                 // anderer Ton (z. B. Navigation) kurz: leiser bzw. Pause; dauerhaft weg: Pause
                 when (change) {
-                    AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> player?.pause()
+                    AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        pausedByFocus = true
+                        player?.pause()
+                    }
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> player?.volume = DUCK_VOLUME
                     AudioManager.AUDIOFOCUS_GAIN -> player?.let {
                         it.volume = FULL_VOLUME
+                        pausedByFocus = false
                         if (!it.isPlaying) it.play()
                     }
                 }
@@ -178,7 +219,11 @@ class TtVlcPlayer(private val context: Context) {
 
     private companion object {
         const val LOG_TAG = "TtDirect"
-        const val CACHING_MS = 1500
+        // etwas mehr Puffer als 1,5 s: überbrückt kurze Funklöcher unterwegs
+        const val CACHING_MS = 3000
+        const val WATCH_MS = 5_000L
+        const val STALL_MS = 20_000L
+        const val START_MS = 25_000L
         const val DUCK_VOLUME = 30
         const val FULL_VOLUME = 100
     }
