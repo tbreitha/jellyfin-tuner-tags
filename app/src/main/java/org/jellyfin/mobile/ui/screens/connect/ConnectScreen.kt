@@ -49,6 +49,12 @@ fun ConnectScreen(
                 onClick = { activityEventHandler.emit(ActivityEvent.OpenDownloads) },
                 text = stringResource(R.string.view_downloads),
             )
+            // Tuner-Tags: ohne Jellyfin-Server weiter (kein Server oder nicht erreichbar) – im Auto gehen dann
+            // TV-Listen (M3U), YouTube und zuletzt gesehen; hier die Android-Auto-Einstellungen (Listen, YouTube-Anmeldung)
+            StyledTextButton(
+                onClick = { activityEventHandler.emit(ActivityEvent.OpenSettings) },
+                text = "Ohne Jellyfin-Server weiter (TV-Listen M3U, YouTube)",
+            )
         }
     }
 }

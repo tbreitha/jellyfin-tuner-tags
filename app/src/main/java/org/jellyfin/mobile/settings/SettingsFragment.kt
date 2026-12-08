@@ -180,6 +180,115 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
     @Suppress("LongMethod")
     private fun buildSettingsScreen() = screen(requireContext()) {
         collapseIcon = true
+        // Tuner-Tags: Android Auto (Jellyfin AA Live TV)
+        categoryHeader(PREF_CATEGORY_ANDROID_AUTO) {
+            title = "Android Auto"
+        }
+        checkBox(TtLiveController.PREF_DRIVE_LOCK) {
+            title = "Fahrt-Sperre (Bild nur im Stand)"
+            summary = "Aus – das Bild läuft auch während der Fahrt. Nur für Beifahrer und Mitfahrer hinten; " +
+                "der Fahrer darf während der Fahrt kein Video sehen (§ 23 Abs. 1a StVO)."
+            summaryOn = "An – während der Fahrt nur Ton, das Bild kommt im Stand zurück. " +
+                "„Live TV + Karte“ erkennt die Fahrt per GPS und braucht dafür den genauen Standort."
+            defaultValue = false
+            defaultOnCheckedChange { checked ->
+                if (checked && !hasFineLocation()) {
+                    locationPermission.launch(
+                        arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
+                    )
+                }
+                if (!checked) {
+                    android.app.AlertDialog.Builder(requireContext())
+                        .setTitle("Fahrt-Sperre ausgeschaltet")
+                        .setMessage(TtLiveController.LOCK_OFF)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+        }
+        pref(PREF_TT_INSTALL) {
+            title = "Installation für Android Auto"
+            summary = TtInstall.sourceText(requireContext())
+            onClick {
+                TtInstall.openGuide(requireContext())
+                false
+            }
+        }
+        pref(PREF_TT_UPDATE) {
+            title = "Nach Updates suchen"
+            summary = "Installiert: ${org.jellyfin.mobile.BuildConfig.VERSION_NAME}. Neue Versionen werden direkt an KingInstaller übergeben."
+            onClick {
+                android.widget.Toast.makeText(requireContext(), "Suche nach Updates …", android.widget.Toast.LENGTH_SHORT).show()
+                viewLifecycleOwner.lifecycleScope.launch { TtInstall.manualCheck(requireActivity()) }
+                false
+            }
+        }
+        pref(PREF_TT_FAVORITES) {
+            title = "Favoriten im Auto"
+            summary = "Im Auto in jeder Senderliste oben „☆ als Favorit merken“. Hier entfernen."
+            onClick {
+                editFavorites()
+                false
+            }
+        }
+        pref(PREF_TT_EXPORT) {
+            title = "Einstellungen exportieren"
+            summary = "M3U-Listen, Favoriten, Fahrt-Sperre, Ton-Versatz usw. als Datei sichern – z. B. vor dem Neuinstallieren mit KingInstaller."
+            onClick {
+                exportLauncher.launch(TtBackup.fileName())
+                false
+            }
+        }
+        pref(PREF_TT_IMPORT) {
+            title = "Einstellungen importieren"
+            summary = "Gesicherte Datei wieder einlesen."
+            onClick {
+                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                false
+            }
+        }
+        pref(PREF_TT_M3U_LISTS) {
+            title = "TV-Listen (M3U)"
+            summary = "Listen mit Name und Adresse anlegen – im Auto unter „TV-Listen (M3U)“, spielen direkt ohne Jellyfin-Server."
+            onClick {
+                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtM3uListsActivity::class.java))
+                false
+            }
+        }
+        seekBar(TtLiveTv.PREF_AUDIO_OFFSET) {
+            title = "Ton-Versatz im Auto"
+            summary = "Kommt der Ton im Auto zu spät, einen negativen Wert wählen (Ton früher). Gilt für alle Sender."
+            min = -TtLiveTv.MAX_AUDIO_OFFSET
+            max = TtLiveTv.MAX_AUDIO_OFFSET
+            step = 20
+            default = 0
+            formatter = { ms ->
+                when {
+                    ms == 0 -> "0 ms"
+                    ms < 0 -> "$ms ms (früher)"
+                    else -> "+$ms ms (später)"
+                }
+            }
+        }
+        pref(PREF_TT_YOUTUBE_LOGIN) {
+            title = "YouTube-Anmeldung"
+            summary = "Einmal mit dem Google-Konto anmelden – dann sind YouTube-Abos, Verlauf und Premium auch im Auto da."
+            onClick {
+                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java))
+                false
+            }
+        }
+        pref(PREF_TT_YOUTUBE_LOGOUT) {
+            title = "YouTube abmelden"
+            summary = "Google-Anmeldung aus der App entfernen."
+            onClick {
+                startActivity(
+                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
+                )
+                false
+            }
+        }
         categoryHeader(PREF_CATEGORY_MUSIC_PLAYER) {
             titleRes = R.string.pref_category_music_player
         }
@@ -337,115 +446,6 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 defaultOnClick {
                     startActivity(subtitleSettingsIntent)
                 }
-            }
-        }
-        // Tuner-Tags: Android Auto (Jellyfin AA Live TV)
-        categoryHeader(PREF_CATEGORY_ANDROID_AUTO) {
-            title = "Android Auto"
-        }
-        checkBox(TtLiveController.PREF_DRIVE_LOCK) {
-            title = "Fahrt-Sperre (Bild nur im Stand)"
-            summary = "Aus – das Bild läuft auch während der Fahrt. Nur für Beifahrer und Mitfahrer hinten; " +
-                "der Fahrer darf während der Fahrt kein Video sehen (§ 23 Abs. 1a StVO)."
-            summaryOn = "An – während der Fahrt nur Ton, das Bild kommt im Stand zurück. " +
-                "„Live TV + Karte“ erkennt die Fahrt per GPS und braucht dafür den genauen Standort."
-            defaultValue = false
-            defaultOnCheckedChange { checked ->
-                if (checked && !hasFineLocation()) {
-                    locationPermission.launch(
-                        arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
-                    )
-                }
-                if (!checked) {
-                    android.app.AlertDialog.Builder(requireContext())
-                        .setTitle("Fahrt-Sperre ausgeschaltet")
-                        .setMessage(TtLiveController.LOCK_OFF)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
-                }
-            }
-        }
-        pref(PREF_TT_INSTALL) {
-            title = "Installation für Android Auto"
-            summary = TtInstall.sourceText(requireContext())
-            onClick {
-                TtInstall.openGuide(requireContext())
-                false
-            }
-        }
-        pref(PREF_TT_UPDATE) {
-            title = "Nach Updates suchen"
-            summary = "Installiert: ${org.jellyfin.mobile.BuildConfig.VERSION_NAME}. Neue Versionen werden direkt an KingInstaller übergeben."
-            onClick {
-                android.widget.Toast.makeText(requireContext(), "Suche nach Updates …", android.widget.Toast.LENGTH_SHORT).show()
-                viewLifecycleOwner.lifecycleScope.launch { TtInstall.manualCheck(requireActivity()) }
-                false
-            }
-        }
-        pref(PREF_TT_FAVORITES) {
-            title = "Favoriten im Auto"
-            summary = "Im Auto in jeder Senderliste oben „☆ als Favorit merken“. Hier entfernen."
-            onClick {
-                editFavorites()
-                false
-            }
-        }
-        pref(PREF_TT_EXPORT) {
-            title = "Einstellungen exportieren"
-            summary = "M3U-Listen, Favoriten, Fahrt-Sperre, Ton-Versatz usw. als Datei sichern – z. B. vor dem Neuinstallieren mit KingInstaller."
-            onClick {
-                exportLauncher.launch(TtBackup.fileName())
-                false
-            }
-        }
-        pref(PREF_TT_IMPORT) {
-            title = "Einstellungen importieren"
-            summary = "Gesicherte Datei wieder einlesen."
-            onClick {
-                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                false
-            }
-        }
-        pref(PREF_TT_M3U_LISTS) {
-            title = "TV-Listen (M3U)"
-            summary = "Listen mit Name und Adresse anlegen – im Auto unter „TV-Listen (M3U)“, spielen direkt ohne Jellyfin-Server."
-            onClick {
-                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtM3uListsActivity::class.java))
-                false
-            }
-        }
-        seekBar(TtLiveTv.PREF_AUDIO_OFFSET) {
-            title = "Ton-Versatz im Auto"
-            summary = "Kommt der Ton im Auto zu spät, einen negativen Wert wählen (Ton früher). Gilt für alle Sender."
-            min = -TtLiveTv.MAX_AUDIO_OFFSET
-            max = TtLiveTv.MAX_AUDIO_OFFSET
-            step = 20
-            default = 0
-            formatter = { ms ->
-                when {
-                    ms == 0 -> "0 ms"
-                    ms < 0 -> "$ms ms (früher)"
-                    else -> "+$ms ms (später)"
-                }
-            }
-        }
-        pref(PREF_TT_YOUTUBE_LOGIN) {
-            title = "YouTube-Anmeldung"
-            summary = "Einmal mit dem Google-Konto anmelden – dann sind YouTube-Abos, Verlauf und Premium auch im Auto da."
-            onClick {
-                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java))
-                false
-            }
-        }
-        pref(PREF_TT_YOUTUBE_LOGOUT) {
-            title = "YouTube abmelden"
-            summary = "Google-Anmeldung aus der App entfernen."
-            onClick {
-                startActivity(
-                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
-                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
-                )
-                false
             }
         }
         categoryHeader(PREF_CATEGORY_DOWNLOADS) {
