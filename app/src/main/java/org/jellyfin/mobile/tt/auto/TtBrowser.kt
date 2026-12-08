@@ -30,6 +30,19 @@ import org.jellyfin.mobile.R
 class TtBrowser(private val live: TtLiveController) {
     private companion object {
         const val FAV_ROW = "laufender Sender"
+        const val M3U_TITLE = "TV-Listen (M3U)"
+
+        // Farbverläufe der TV-Listen (je Liste eine andere Farbe)
+        val LIST_COLORS = listOf(
+            Color.rgb(0x2D, 0xD4, 0xBF) to Color.rgb(0x04, 0x78, 0x57),
+            Color.rgb(0xF9, 0x73, 0x16) to Color.rgb(0xC2, 0x41, 0x0C),
+            Color.rgb(0xA8, 0x55, 0xF7) to Color.rgb(0x6D, 0x28, 0xD9),
+            Color.rgb(0x38, 0xBD, 0xF8) to Color.rgb(0x1D, 0x4E, 0xD8),
+            Color.rgb(0xF4, 0x3F, 0x5E) to Color.rgb(0xBE, 0x12, 0x3C),
+            Color.rgb(0xFA, 0xCC, 0x15) to Color.rgb(0xCA, 0x8A, 0x04),
+            Color.rgb(0x84, 0xCC, 0x16) to Color.rgb(0x3F, 0x62, 0x12),
+            Color.rgb(0xEC, 0x48, 0x99) to Color.rgb(0x9D, 0x17, 0x4D),
+        )
         const val ROW_DP = 84
         const val ROW_BIG_DP = 136
         const val TITLE_SP = 21f
@@ -48,6 +61,8 @@ class TtBrowser(private val live: TtLiveController) {
         val hasImage: Boolean = true,
         /** Besonders große Zeile (Auswahl der Senderliste: wenige Einträge, gut zu treffen). */
         val big: Boolean = false,
+        /** Doppelt so großes Bild (TV-Listen). */
+        val bigImage: Boolean = false,
         val onClick: () -> Unit,
     )
 
@@ -80,16 +95,16 @@ class TtBrowser(private val live: TtLiveController) {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Jellyfin-Inhalte nur mit Server-Verbindung
-            live.tv?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
-            live.tv?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
-            Row("Eigene Listen (M3U)", image = { tileM3u() }, browsable = true) { showM3uLists() },
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen | YouTube, Mediathek; ohne Jellyfin-Server nur TV-Listen, zuletzt gesehen (M3U), YouTube
+            Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
+            live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
+            live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
             Row("YouTube", image = { tileYouTube() }) {
                 close()
                 live.openYouTube()
             },
+            live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
             live.favorites().takeIf { it.isNotEmpty() }?.let { Row("Favoriten", image = { tileFav() }, browsable = true) { showFavorites() } },
-            live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
         )
         refresh(scroll = true)
     }
@@ -222,9 +237,13 @@ class TtBrowser(private val live: TtLiveController) {
 
     /** Eigene M3U-Listen (am Handy unter Einstellungen → Android Auto angelegt). */
     private fun showM3uLists() {
-        push(Page("Eigene Listen (M3U)", Kind.M3U))
+        push(Page(M3U_TITLE, Kind.M3U))
         val lists = live.m3uLists()
-        stack.last().rows = lists.map { l -> Row(l.name, null, image = { tileM3u() }, browsable = true) { showM3u(l) } }
+        // jede Liste eigene Farbe, große Kachel – gut zu treffen
+        stack.last().rows = lists.mapIndexed { i, l ->
+            val (from, to) = LIST_COLORS[i % LIST_COLORS.size]
+            Row(l.name, null, image = { live.tile(R.drawable.ic_tt_m3u, from, to) }, browsable = true, bigImage = true) { showM3u(l) }
+        }
         if (lists.isEmpty()) stack.last().failed = false
         refresh(scroll = true)
     }
@@ -392,6 +411,15 @@ class TtBrowser(private val live: TtLiveController) {
             image.setImageBitmap(bmp)
             image.visibility = if (r.hasImage) View.VISIBLE else View.GONE
             val c = parent.context
+            (image.layoutParams as LinearLayout.LayoutParams).apply {
+                val w = dp(c, if (r.bigImage) 144 else 104)
+                val h = dp(c, if (r.bigImage) 144 else 72)
+                if (width != w || height != h) {
+                    width = w
+                    height = h
+                    image.layoutParams = this
+                }
+            }
             row.minimumHeight = dp(c, if (r.big) ROW_BIG_DP else ROW_DP)
             (texts.getChildAt(0) as TextView).apply {
                 text = r.title
@@ -632,7 +660,8 @@ class TtBrowser(private val live: TtLiveController) {
         }
         val p = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(0xF2, 0x0B, 0x12, 0x20))
+            // deckend: Hinweise im Bild („Gestoppt …“) scheinen nicht durch
+            setBackgroundColor(Color.rgb(0x0B, 0x12, 0x20))
             addView(header)
             addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             isClickable = true

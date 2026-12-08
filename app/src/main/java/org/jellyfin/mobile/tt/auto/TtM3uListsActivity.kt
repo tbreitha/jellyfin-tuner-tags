@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Tuner-Tags: eigene M3U-Listen am Handy anlegen, ändern, löschen (Name + Adresse).
- * Im Auto stehen sie in der Übersicht unter „Eigene Listen (M3U)“ und spielen direkt, ohne Jellyfin-Server.
+ * Im Auto stehen sie in der Übersicht unter „TV-Listen (M3U)“ und spielen direkt, ohne Jellyfin-Server.
  */
 class TtM3uListsActivity : AppCompatActivity() {
     private lateinit var empty: TextView
@@ -26,7 +26,7 @@ class TtM3uListsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Eigene M3U-Listen"
+        title = "TV-Listen (M3U)"
         fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
         // je Liste zwei Zeilen: Name und Adresse
@@ -44,7 +44,7 @@ class TtM3uListsActivity : AppCompatActivity() {
             setOnItemClickListener { _, _, position, _ -> edit(position) }
         }
         empty = TextView(this).apply {
-            text = "Noch keine Liste. Mit „Neue Liste“ einen Namen und die Adresse der M3U-Datei eintragen – im Auto erscheint sie in der Übersicht unter „Eigene Listen (M3U)“ und spielt direkt, ohne Jellyfin-Server."
+            text = "Noch keine Liste. Mit „Neue Liste“ einen Namen und die Adresse der M3U-Datei eintragen – im Auto erscheint sie in der Übersicht unter „TV-Listen (M3U)“ und spielt direkt, ohne Jellyfin-Server."
             setPadding(dp(20), dp(20), dp(20), dp(20))
         }
         val add = Button(this).apply {
@@ -54,7 +54,7 @@ class TtM3uListsActivity : AppCompatActivity() {
         // eigene Titelleiste: neuere Android-Versionen zeichnen bis unter Status- und Titelleiste (Edge-to-Edge),
         // die Listen lagen sonst versteckt dahinter
         val toolbar = androidx.appcompat.widget.Toolbar(this).apply {
-            title = "Eigene M3U-Listen"
+            title = "TV-Listen (M3U)"
             setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
             setNavigationOnClickListener { finish() }
         }

@@ -147,6 +147,9 @@ class TtLiveController(private val context: Context, private val where: String) 
     // Jellyfin-Sender geladen (Server erreichbar)
     private var connected = false
 
+    /** Jellyfin-Server erreichbar (Sender geladen)? Sonst nur, was ohne Server geht (M3U, YouTube). */
+    val serverOnline: Boolean get() = connected && tv != null
+
     fun start() {
         renderer.setMessage("Verbinde mit Jellyfin …")
         scope.launch { connect() }
@@ -241,10 +244,10 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
     }
 
-    private val tiles = HashMap<Int, Bitmap>()
+    private val tiles = HashMap<Triple<Int, Int, Int>, Bitmap>()
 
     /** Farbige Kachel mit weißem Symbol für die Übersicht (Verlauf von [from] nach [to], einmal gezeichnet). */
-    fun tile(@androidx.annotation.DrawableRes icon: Int, from: Int, to: Int): Bitmap = tiles.getOrPut(icon) {
+    fun tile(@androidx.annotation.DrawableRes icon: Int, from: Int, to: Int): Bitmap = tiles.getOrPut(Triple(icon, from, to)) {
         val size = TILE_PX
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bitmap)
@@ -453,8 +456,9 @@ class TtLiveController(private val context: Context, private val where: String) 
         renderer.flash(if (now) "★ ${fav.name} ist jetzt Favorit" else "${fav.name} aus den Favoriten entfernt")
     }
 
-    fun favorites(): List<TtFav> = TtFavorites.favorites(context)
-    fun recent(): List<TtFav> = TtFavorites.recent(context)
+    // ohne Jellyfin-Server nur M3U-Sender (Jellyfin-Sender ließen sich nicht abspielen)
+    fun favorites(): List<TtFav> = TtFavorites.favorites(context).filter { serverOnline || it.isM3u }
+    fun recent(): List<TtFav> = TtFavorites.recent(context).filter { serverOnline || it.isM3u }
 
     /** Jellyfin-Sender zu Favoriten/Verlauf laden (laufende Sendung, Logo). */
     fun loadFavChannels(favs: List<TtFav>, onLoaded: (Map<UUID, BaseItemDto>) -> Unit) {

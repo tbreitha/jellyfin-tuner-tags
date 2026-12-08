@@ -407,8 +407,8 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
             }
         }
         pref(PREF_TT_M3U_LISTS) {
-            title = "Eigene M3U-Listen"
-            summary = "Listen mit Name und Adresse anlegen – im Auto unter „Eigene Listen (M3U)“, spielen direkt ohne Jellyfin-Server."
+            title = "TV-Listen (M3U)"
+            summary = "Listen mit Name und Adresse anlegen – im Auto unter „TV-Listen (M3U)“, spielen direkt ohne Jellyfin-Server."
             onClick {
                 startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtM3uListsActivity::class.java))
                 false

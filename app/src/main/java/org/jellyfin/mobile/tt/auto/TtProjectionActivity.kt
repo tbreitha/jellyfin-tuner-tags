@@ -197,8 +197,8 @@ class TtProjectionActivity : CarActivity() {
         tag = where
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(Color.WHITE)
-        scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(10), dp(10), dp(10), dp(10))
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(17), dp(17), dp(17), dp(17))
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.argb(0xF2, 0x1F, 0x29, 0x37))
@@ -305,7 +305,8 @@ class TtProjectionActivity : CarActivity() {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            val size = dp(54)
+            // große runde Knöpfe – im Auto gut zu treffen
+            val size = dp(76)
             fun add(v: View) = addView(v, LinearLayout.LayoutParams(size, size).apply { setMargins(dp(5), 0, dp(5), 0) })
             tvButtons.forEach(::add)
             mediaButtons.forEach(::add)
@@ -320,7 +321,7 @@ class TtProjectionActivity : CarActivity() {
             isHorizontalScrollBarEnabled = false
             // gut sichtbare Leiste statt einzelner, fast durchsichtiger Kreise
             background = GradientDrawable().apply {
-                cornerRadius = dp(36).toFloat()
+                cornerRadius = dp(48).toFloat()
                 setColor(Color.argb(0xD9, 0x0B, 0x12, 0x20))
                 setStroke(dp(2), Color.rgb(0xFB, 0x92, 0x3C))
             }
