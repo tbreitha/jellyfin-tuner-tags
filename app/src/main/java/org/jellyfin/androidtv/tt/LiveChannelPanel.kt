@@ -84,6 +84,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 private val Akzent = Color(0xFFF97316)
+private val Aufnahme = Color(0xFFE53935)
 private val uhr = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Nach so langer Zeit ohne Taste blendet sich die Leiste selbst aus. */
@@ -348,6 +349,39 @@ private fun Panel(
 		val ch = epgChannel ?: return
 		when (action) {
 			DetailAction.SWITCH -> onPick(ch.id)
+			DetailAction.RECORD, DetailAction.RECORD_SERIES -> {
+				val series = action == DetailAction.RECORD_SERIES
+				val cancel = if (series) p.seriesTimerId != null else p.timerId != null
+				fun run() {
+					pageScope.launch {
+						val result = if (cancel) TtDvr.cancel(p, series) else TtDvr.record(p.id, series)
+						android.widget.Toast.makeText(
+							context,
+							when {
+								result.isFailure && cancel -> R.string.msg_unable_to_cancel
+								result.isFailure -> R.string.msg_unable_to_create_recording
+								cancel -> R.string.msg_recording_cancelled
+								else -> R.string.msg_set_to_record
+							},
+							android.widget.Toast.LENGTH_SHORT,
+						).show()
+						val updated = result.getOrNull() ?: return@launch
+						if (detail?.id == updated.id) detail = updated
+						// Serien-Timer betreffen auch die anderen Folgen in der Spalte -> neu laden
+						epgPrograms = if (series) loadEpg(api, ch.id).ifEmpty { epgPrograms }
+						else epgPrograms?.map { if (it.id == updated.id) updated else it }
+					}
+				}
+				if (series && cancel) {
+					// wie im Programmführer: ganze Serie erst nach Rückfrage abbrechen
+					android.app.AlertDialog.Builder(context)
+						.setTitle(R.string.lbl_cancel_series)
+						.setMessage(R.string.msg_cancel_entire_series)
+						.setNegativeButton(R.string.lbl_no, null)
+						.setPositiveButton(R.string.lbl_yes) { _, _ -> run() }
+						.show()
+				} else run()
+			}
 			DetailAction.REMIND -> {
 				val set = TtReminders.toggle(p, ch)
 				android.widget.Toast.makeText(
@@ -551,15 +585,22 @@ private fun Panel(
 }
 
 /** Knöpfe in den Sendungsdetails. */
-private enum class DetailAction { SWITCH, REMIND }
+private enum class DetailAction { SWITCH, REMIND, RECORD, RECORD_SERIES }
 
-/** Mögliche Knöpfe für eine Sendung: laufend = Umschalten, künftig = Erinnern. */
+/**
+ * Mögliche Knöpfe für eine Sendung: laufend = Umschalten, künftig = Erinnern; solange sie nicht vorbei ist und der
+ * Benutzer Aufnahmen verwalten darf: Aufnehmen bzw. Aufnahme abbrechen, bei Serien auch Serie aufnehmen / abbrechen.
+ */
 private fun detailActions(p: BaseItemDto): List<DetailAction> {
 	val now = LocalDateTime.now()
 	val running = p.startDate?.isAfter(now) == false
 	return buildList {
 		if (running) add(DetailAction.SWITCH)
 		if (p.startDate?.isAfter(now) == true) add(DetailAction.REMIND)
+		if (p.endDate?.isAfter(now) != false && TtDvr.canRecord()) {
+			add(DetailAction.RECORD)
+			if (p.isSeries == true || p.seriesTimerId != null) add(DetailAction.RECORD_SERIES)
+		}
 	}
 }
 
@@ -645,7 +686,8 @@ private fun Epg(
 							val zeit = listOfNotNull(p.startDate?.format(uhr), p.endDate?.format(uhr)).joinToString("–")
 							Text(zeit, fontSize = 15.sp, color = if (running) Akzent else Color(0xFFD1D5DB), fontWeight = FontWeight.Bold)
 							Spacer(Modifier.width(12.dp))
-							if (TtReminders.all.any { it.programId == p.id.toString() }) Marker(Akzent)
+							if (p.timerId != null) Marker(Aufnahme)
+if (TtReminders.all.any { it.programId == p.id.toString() }) Marker(Akzent)
 							Text(p.name.orEmpty(), fontSize = 16.sp, color = Color.White, fontWeight = if (running) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
 						}
 						if (running) {
@@ -694,6 +736,8 @@ private fun Detail(
 						DetailAction.REMIND -> stringResource(
 							if (TtReminders.all.any { it.programId == p.id.toString() }) R.string.tt_detail_remind_remove else R.string.tt_detail_remind
 						)
+						DetailAction.RECORD -> stringResource(if (p.timerId != null) R.string.lbl_cancel_recording else R.string.lbl_record)
+						DetailAction.RECORD_SERIES -> stringResource(if (p.seriesTimerId != null) R.string.lbl_cancel_series else R.string.lbl_record_series)
 					}
 					val sel = i == selected
 					Text(
@@ -731,6 +775,20 @@ private fun Detail(
 			val zeit = listOfNotNull(p.startDate?.format(uhr), p.endDate?.format(uhr)).joinToString("–")
 			Text(zeit, fontSize = 16.sp, color = Akzent, fontWeight = FontWeight.Bold)
 			Text(p.name.orEmpty(), fontSize = 24.sp, color = Color.White, fontWeight = FontWeight.Bold)
+			// Aufnahme-Status (Timer auf dem Server)
+			if (p.timerId != null || p.seriesTimerId != null) {
+				Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+					Marker(Aufnahme)
+					Text(
+						when {
+							p.timerId != null && running -> stringResource(R.string.msg_recording_now)
+							p.timerId != null -> stringResource(R.string.msg_will_record)
+							else -> stringResource(R.string.lbl_episode_not_record)
+						},
+						fontSize = 15.sp, color = Color(0xFFFCA5A5),
+					)
+				}
+			}
 			if (running) {
 				Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
 					Box(Modifier.fillMaxWidth(anteil(p.startDate, p.endDate)).height(4.dp).background(Akzent, RoundedCornerShape(2.dp)))
