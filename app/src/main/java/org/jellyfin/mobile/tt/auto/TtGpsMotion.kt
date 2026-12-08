@@ -90,8 +90,8 @@ class TtGpsMotion(private val context: Context, private val onMoving: (moving: B
         const val INTERVAL_MS = 1_000L
         const val MOVING_MS = 2f // ab ~7 km/h
         const val RECHECK_MS = 3_000L
-        const val NO_PERMISSION = "Fahrt-Sperre an, aber kein Standort: am Handy Jellyfin AA → Einstellungen → Fahrt-Sperre aus- und wieder einschalten und Standort erlauben – oder die Sperre hier am Schloss ausschalten. Ton läuft weiter."
-        const val ONLY_COARSE = "Bild nur mit genauem Standort: am Handy bei Jellyfin AA „Genauer Standort“ einschalten. Ton läuft weiter."
+        const val NO_PERMISSION = "Fahrt-Sperre an, aber kein Standort: am Handy Moviefy → Einstellungen → Fahrt-Sperre aus- und wieder einschalten und Standort erlauben – oder die Sperre hier am Schloss ausschalten. Ton läuft weiter."
+        const val ONLY_COARSE = "Bild nur mit genauem Standort: am Handy bei Moviefy „Genauer Standort“ einschalten. Ton läuft weiter."
         const val NO_GPS = "Bild nur im Stand: bitte am Handy den Standort (GPS) einschalten."
     }
 }

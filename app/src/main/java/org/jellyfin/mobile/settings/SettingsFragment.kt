@@ -189,7 +189,7 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
             summary = "Aus – das Bild läuft auch während der Fahrt. Nur für Beifahrer und Mitfahrer hinten; " +
                 "der Fahrer darf während der Fahrt kein Video sehen (§ 23 Abs. 1a StVO)."
             summaryOn = "An – während der Fahrt nur Ton, das Bild kommt im Stand zurück. " +
-                "„Live TV + Karte“ erkennt die Fahrt per GPS und braucht dafür den genauen Standort."
+                "„Moviefy“ erkennt die Fahrt per GPS und braucht dafür den genauen Standort."
             defaultValue = false
             defaultOnCheckedChange { checked ->
                 if (checked && !hasFineLocation()) {

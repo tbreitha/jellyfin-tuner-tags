@@ -122,7 +122,7 @@
             android:name="org.jellyfin.mobile.tt.auto.TtCarAppService"
             android:exported="true"
             android:label="@string/tt_auto_name"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/ic_moviefy_full"
             tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
@@ -139,14 +139,14 @@
         <activity
             android:name="org.jellyfin.mobile.tt.auto.TtM3uListsActivity"
             android:exported="false"
-            android:label="Eigene M3U-Listen"
+            android:label="TV-Listen (M3U)"
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
         <!-- Tuner-Tags: Android Auto Live TV für den geteilten Bildschirm (Projektions-App wie Fermata Auto) -->
         <service
             android:name="org.jellyfin.mobile.tt.auto.TtProjectionService"
             android:exported="true"
             android:label="@string/tt_auto_name_split"
-            android:icon="@drawable/ic_tt_auto_split"
+            android:icon="@drawable/ic_moviefy_split"
             tools:ignore="ExportedService">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moviefy + Karte, einfache Fassung ohne Verläufe (Android vor 7.0) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF111A30" android:pathData="M54,0a54,54 0 1 1,0 108a54,54 0 1 1,0 -108z" />
+    <path android:fillColor="#FF6D7FEA" android:pathData="M23,36h34a7,7 0 0 1 7,7v18a7,7 0 0 1 -7,7h-34a7,7 0 0 1 -7,-7v-18a7,7 0 0 1 7,-7z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M34,43L50,52L34,61Z" />
+    <path android:fillColor="#FF6D7FEA" android:pathData="M30.75,73h18.5a1.75,1.75 0 0 1 0,3.5h-18.5a1.75,1.75 0 0 1 0,-3.5z" />
+    <path android:fillColor="#FF22D3EE" android:pathData="M81,39c-6.6,0 -12,5.4 -12,12c0,9 12,22 12,22s12,-13 12,-22c0,-6.6 -5.4,-12 -12,-12z" />
+    <path android:fillColor="#FF0B1020" android:pathData="M81,51m-4.6,0a4.6,4.6 0 1 1,9.2 0a4.6,4.6 0 1 1,-9.2 0" />
+</vector>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moviefy (Nacht-Glow): dunkles Nachtblau, Bildschirm mit Violett-Türkis-Verlauf -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,0a54,54 0 1 1,0 108a54,54 0 1 1,0 -108z"><aapt:attr name="android:fillColor"><gradient android:type="radial" android:centerX="37.8" android:centerY="27" android:gradientRadius="92"><item android:offset="0" android:color="#FF1E2A4A" /><item android:offset="1" android:color="#FF05070F" /></gradient></aapt:attr></path>
+    <path android:pathData="M34,34h40a7,7 0 0 1 7,7v22a7,7 0 0 1 -7,7h-40a7,7 0 0 1 -7,-7v-22a7,7 0 0 1 7,-7z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="27" android:startY="34" android:endX="81" android:endY="70"><item android:offset="0" android:color="#FF8B5CF6" /><item android:offset="1" android:color="#FF06B6D4" /></gradient></aapt:attr></path>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M48,43L64,52L48,61Z" />
+    <path android:pathData="M44.75,75h18.5a1.75,1.75 0 0 1 0,3.5h-18.5a1.75,1.75 0 0 1 0,-3.5z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="43" android:startY="75" android:endX="65" android:endY="78"><item android:offset="0" android:color="#FF8B5CF6" /><item android:offset="1" android:color="#FF06B6D4" /></gradient></aapt:attr></path>
+</vector>

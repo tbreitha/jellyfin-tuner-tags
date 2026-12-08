@@ -81,7 +81,7 @@ object TtInstall {
         AlertDialog.Builder(activity)
             .setTitle("Android Auto: App falsch installiert")
             .setMessage(
-                "Jellyfin AA wurde normal installiert. Im Auto erscheinen „Live TV + Karte“ und „Live TV Vollbild“ " +
+                "Moviefy wurde normal installiert. Im Auto erscheinen „Moviefy“ und „Moviefy Vollbild“ " +
                     "dann nur mit AAWireless im Entwicklermodus – nicht per Kabel und nicht mit anderen Adaptern.\n\n" +
                     "Abhilfe: Einstellungen sichern (Einstellungen → Android Auto → Einstellungen exportieren), App deinstallieren " +
                     "und mit KingInstaller über Shizuku-Next neu installieren.",
@@ -148,7 +148,7 @@ object TtInstall {
             return
         }
         if (release == null) {
-            Toast.makeText(activity, "Jellyfin AA ist aktuell (${BuildConfig.VERSION_NAME}).", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, "Moviefy ist aktuell (${BuildConfig.VERSION_NAME}).", Toast.LENGTH_LONG).show()
             return
         }
         offer(activity, release, allowSkip = false)
