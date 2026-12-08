@@ -121,6 +121,10 @@ class LiveChannelPanel(
 	// Banner über der eingeblendeten Player-Steuerung (OK-Taste) statt ganz unten
 	private var bannerLifted by mutableStateOf(false)
 	private var digits by mutableStateOf("")
+	// zeitversetztes Fernsehen: Anzeige oben links (pausiert / Abstand zur Live-Position)
+	private var shiftVisible by mutableStateOf(false)
+	private var shiftPaused by mutableStateOf(false)
+	private var shiftBehindMs by mutableLongStateOf(0L)
 	private val data = PanelData()
 	private var loadJob: Job? = null
 	private var loadedAt = 0L
@@ -143,6 +147,10 @@ class LiveChannelPanel(
 				exit = fadeOut(),
 			) {
 				bannerChannel?.let { Banner(data, it, bannerTick, bannerLifted) }
+			}
+			// Zeitversatz oben links (Pause / −mm:ss hinter Live)
+			AnimatedVisibility(visible = shiftVisible && !visible, enter = fadeIn(), exit = fadeOut()) {
+				Timeshift(shiftPaused, shiftBehindMs)
 			}
 			// Zifferneingabe oben rechts
 			AnimatedVisibility(visible = digits.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
@@ -205,6 +213,17 @@ class LiveChannelPanel(
 
 	fun hideBanner() {
 		bannerVisible = false
+	}
+
+	/** Zeitversatz anzeigen: pausiert und/oder so weit hinter der Live-Position. */
+	fun showTimeshift(paused: Boolean, behindMs: Long) {
+		shiftPaused = paused
+		shiftBehindMs = behindMs
+		shiftVisible = true
+	}
+
+	fun hideTimeshift() {
+		shiftVisible = false
 	}
 
 	fun show(currentChannel: UUID?) {
@@ -890,6 +909,31 @@ private fun Banner(data: PanelData, id: UUID, tick: Long, lifted: Boolean) {
 				Spacer(Modifier.height(6.dp))
 				Text(jetzt.format(uhr), fontSize = 34.sp, color = Color.White, fontWeight = FontWeight.Bold)
 			}
+		}
+	}
+}
+
+/** Zeitversatz oben links: Pause-Symbol oder ▶, Abstand zur Live-Position, Tastenhinweis. */
+@Composable
+private fun Timeshift(paused: Boolean, behindMs: Long) {
+	Box(Modifier.fillMaxSize().padding(top = 40.dp, start = 48.dp), contentAlignment = Alignment.TopStart) {
+		Column(
+			Modifier
+				.background(Color(0xCC0B1220), RoundedCornerShape(14.dp))
+				.border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
+				.padding(horizontal = 20.dp, vertical = 10.dp),
+		) {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Text(if (paused) "❚❚" else "▶", fontSize = 26.sp, color = Akzent, fontWeight = FontWeight.Bold)
+				Spacer(Modifier.width(12.dp))
+				val s = behindMs / 1000
+				val zeit = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+				Text(
+					if (s > 0) stringResource(R.string.tt_timeshift_behind, zeit) else stringResource(R.string.tt_timeshift_paused),
+					fontSize = 24.sp, color = Color.White, fontWeight = FontWeight.Bold,
+				)
+			}
+			Text(stringResource(R.string.tt_timeshift_hint), fontSize = 13.sp, color = Color(0xFFBFC5CE))
 		}
 	}
 }

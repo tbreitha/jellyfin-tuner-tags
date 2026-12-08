@@ -698,12 +698,52 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
         if (controller == null || !controller.isLiveTv()) return false;
         if (mPopupPanelVisible || mGuideVisible) return false;
+        // zeitversetzt: Zurück springt erst zur Live-Position (erneutes Zurück beendet)
+        if (ttIsShifted(controller)) {
+            ttBackGuard = android.os.SystemClock.uptimeMillis() + 700;
+            ttTimeshift(controller::ttGoLive, true);
+            return true;
+        }
         // Live TV: Zurück beendet die Wiedergabe sofort (zurück zu den Senderkacheln) – Senderliste öffnet ◀
         ttPanel.hideBanner();
         ttBackGuard = android.os.SystemClock.uptimeMillis() + 700;
         closePlayer();
         return true;
     }
+
+    // ---------- zeitversetztes Fernsehen (Pause/Zurückspulen im Live-Fenster, siehe PlaybackController.ttSeekLive) ----------
+    private static final long TT_SHIFT_STEP_MS = 10_000L;
+    // ab diesem Abstand zur Live-Position gilt das Bild als zeitversetzt (darunter: normale Live-Verzögerung)
+    private static final long TT_SHIFT_MIN_MS = 6_000L;
+
+    private boolean ttIsShifted(PlaybackController controller) {
+        return controller != null && controller.ttCanTimeshift()
+                && (controller.isPaused() || controller.ttBehindLiveMs() > TT_SHIFT_MIN_MS);
+    }
+
+    /** Aktion ausführen; ohne sichtbare Steuerung bleibt die Player-Leiste dabei verborgen. */
+    private void ttTimeshift(Runnable action, boolean keepBarHidden) {
+        if (keepBarHidden && leanbackOverlayFragment != null) {
+            leanbackOverlayFragment.setShouldShowOverlay(false);
+            leanbackOverlayFragment.hideOverlay();
+        }
+        ttPanel.hideBanner();
+        action.run();
+        mHandler.removeCallbacks(ttShiftTick);
+        mHandler.postDelayed(ttShiftTick, 150);
+    }
+
+    /** Anzeige des Zeitversatzes laufend aktualisieren (alle 0,5 s, solange der Player sichtbar ist). */
+    private final Runnable ttShiftTick = new Runnable() {
+        @Override
+        public void run() {
+            if (ttPanel == null || binding == null) return;
+            PlaybackController controller = playbackControllerContainer.getValue().getPlaybackController();
+            if (ttIsShifted(controller)) ttPanel.showTimeshift(controller.isPaused(), controller.ttBehindLiveMs());
+            else ttPanel.hideTimeshift();
+            mHandler.postDelayed(this, 500);
+        }
+    };
 
     private void ttOpenPanel(PlaybackController controller) {
         leanbackOverlayFragment.setShouldShowOverlay(false);
@@ -768,6 +808,42 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
         boolean controlsVisible = leanbackOverlayFragment != null && leanbackOverlayFragment.isControlsOverlayVisible();
         boolean plain = !controlsVisible && !ttPanel.isVisible() && !mGuideVisible && !mPopupPanelVisible
                 && (binding == null || !binding.skipOverlay.getVisible());
+        // Zeitversetztes Fernsehen: Medientasten immer (außer Leiste/Guide offen), ◀ ▶ OK nur im zeitversetzten Bild
+        if (!ttPanel.isVisible() && !mGuideVisible && !mPopupPanelVisible) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                    ttTimeshift(() -> liveCheck.playPause(), !controlsVisible);
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                    if (liveCheck.isPlaying()) ttTimeshift(() -> liveCheck.pause(), !controlsVisible);
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PLAY:
+                    if (liveCheck.isPaused()) ttTimeshift(() -> liveCheck.playPause(), !controlsVisible);
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_REWIND:
+                case KeyEvent.KEYCODE_BUTTON_L1:
+                    ttTimeshift(() -> liveCheck.rewind(), !controlsVisible);
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                case KeyEvent.KEYCODE_BUTTON_R1:
+                    ttTimeshift(() -> liveCheck.fastForward(), !controlsVisible);
+                    return true;
+            }
+        }
+        if (plain && ttIsShifted(liveCheck)) {
+            if (ok) {
+                ttTimeshift(() -> liveCheck.playPause(), true);
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                ttTimeshift(() -> liveCheck.ttSeekLive(-TT_SHIFT_STEP_MS), true);
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                ttTimeshift(() -> liveCheck.ttSeekLive(TT_SHIFT_STEP_MS), true);
+                return true;
+            }
+        }
         if (ok) {
             if (!plain) return false;
             // OK: nur der Infokasten (nochmal OK, Zurück oder 6 s blenden ihn aus), keine Player-Leiste
@@ -854,6 +930,9 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     @Override
     public void onResume() {
         super.onResume();
+        // Tuner-Tags: Anzeige des Zeitversatzes (Pause / hinter Live)
+        mHandler.removeCallbacks(ttShiftTick);
+        mHandler.postDelayed(ttShiftTick, 500);
 
         // Close player when resuming without a valid playback controller
         if (playbackControllerContainer.getValue().getPlaybackController() == null || !playbackControllerContainer.getValue().getPlaybackController().hasFragment()) {
@@ -880,6 +959,7 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
     @Override
     public void onPause() {
         super.onPause();
+        mHandler.removeCallbacks(ttShiftTick);
         if (mItemsToPlay == null || mItemsToPlay.isEmpty()) return;
 
         setPlayPauseActionState(0);

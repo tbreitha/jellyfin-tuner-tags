@@ -971,12 +971,63 @@ public class PlaybackController implements PlaybackControllerNotifiable {
 
     public void fastForward() {
         UserSettingPreferences prefs = KoinJavaComponent.<UserSettingPreferences>get(UserSettingPreferences.class);
+        if (isLiveTv) {
+            ttSeekLive(prefs.get(UserSettingPreferences.Companion.getSkipForwardLength()));
+            return;
+        }
         skip(prefs.get(UserSettingPreferences.Companion.getSkipForwardLength()));
     }
 
     public void rewind() {
         UserSettingPreferences prefs = KoinJavaComponent.<UserSettingPreferences>get(UserSettingPreferences.class);
+        if (isLiveTv) {
+            ttSeekLive(-prefs.get(UserSettingPreferences.Companion.getSkipBackLength()));
+            return;
+        }
         skip(-prefs.get(UserSettingPreferences.Companion.getSkipBackLength()));
+    }
+
+    // ---------- Tuner-Tags: zeitversetztes Fernsehen ----------
+    // Der Server liefert Live TV als HLS-EVENT-Playlist (ffmpeg -hls_playlist_type event -hls_list_size 0): alle
+    // Segmente seit dem Einschalten des Senders bleiben in der Playlist. ExoPlayer kann darin pausieren und zurückspulen;
+    // "Live" ist die Standardposition des Live-Fensters (Live-Kante minus Zielabstand).
+
+    /** true, wenn der laufende Live-Stream ein durchsuchbares Fenster hat. */
+    public boolean ttCanTimeshift() {
+        if (!isLiveTv || !hasInitializedVideoManager() || mVideoManager.mExoPlayer == null) return false;
+        androidx.media3.exoplayer.ExoPlayer exo = mVideoManager.mExoPlayer;
+        return exo.isCurrentMediaItemLive() && exo.isCurrentMediaItemSeekable() && !exo.getCurrentTimeline().isEmpty();
+    }
+
+    private long ttLivePositionMs() {
+        androidx.media3.exoplayer.ExoPlayer exo = mVideoManager.mExoPlayer;
+        androidx.media3.common.Timeline.Window window = exo.getCurrentTimeline().getWindow(exo.getCurrentMediaItemIndex(), new androidx.media3.common.Timeline.Window());
+        long live = window.getDefaultPositionMs();
+        if (live <= 0 && window.getDurationMs() > 0) live = window.getDurationMs();
+        return live;
+    }
+
+    /** Abstand der Wiedergabe zur Live-Position in ms (0 = live oder nicht möglich). */
+    public long ttBehindLiveMs() {
+        if (!ttCanTimeshift()) return 0;
+        return Math.max(0, ttLivePositionMs() - mVideoManager.mExoPlayer.getCurrentPosition());
+    }
+
+    /** Im Live-Fenster vor- (positiv) oder zurückspringen; über die Live-Position hinaus = Live. */
+    public void ttSeekLive(long deltaMs) {
+        if (!ttCanTimeshift()) return;
+        androidx.media3.exoplayer.ExoPlayer exo = mVideoManager.mExoPlayer;
+        long live = ttLivePositionMs();
+        long target = Math.max(0, exo.getCurrentPosition() + deltaMs);
+        if (target >= live - 1000) exo.seekToDefaultPosition();
+        else exo.seekTo(target);
+    }
+
+    /** Zurück zur Live-Position und weiter abspielen. */
+    public void ttGoLive() {
+        if (!ttCanTimeshift()) return;
+        mVideoManager.mExoPlayer.seekToDefaultPosition();
+        if (mPlaybackState == PlaybackState.PAUSED) playPause();
     }
 
     public void seek(long pos) {

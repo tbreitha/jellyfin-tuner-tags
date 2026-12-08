@@ -746,4 +746,7 @@
     <string name="tt_reminder_message">%1$s beginnt gleich auf %2$s – Umschalten?</string>
     <string name="tt_reminder_switch">Umschalten</string>
     <string name="tt_reminder_dismiss">Schließen</string>
+    <string name="tt_timeshift_behind">−%1$s hinter Live</string>
+    <string name="tt_timeshift_paused">Pause</string>
+    <string name="tt_timeshift_hint">◀ −10 s · ▶ +10 s · OK Pause/Weiter · Zurück = Live</string>
 </resources>

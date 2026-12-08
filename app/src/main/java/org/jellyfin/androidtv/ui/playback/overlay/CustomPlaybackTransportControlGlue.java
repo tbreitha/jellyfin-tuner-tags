@@ -238,7 +238,8 @@ public class CustomPlaybackTransportControlGlue extends PlaybackTransportControl
         primaryActionsAdapter.add(playPauseAction);
         VideoPlayerAdapter playerAdapter = getPlayerAdapter();
 
-        if (playerAdapter.canSeek()) {
+        // Tuner-Tags: auch bei Live TV (zeitversetzt im Live-Fenster, siehe PlaybackController.ttSeekLive)
+        if (playerAdapter.canSeek() || playerAdapter.isLiveTv()) {
             primaryActionsAdapter.add(rewindAction);
             primaryActionsAdapter.add(fastForwardAction);
         }
