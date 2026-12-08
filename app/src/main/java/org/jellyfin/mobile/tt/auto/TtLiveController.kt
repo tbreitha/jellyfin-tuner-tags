@@ -73,7 +73,10 @@ class TtLiveController(private val context: Context, private val where: String) 
     val browser = TtBrowser(this)
 
     /** Bilder für die Mediathek-Listen (Cover/Poster je Element). */
-    val images = HashMap<UUID, Bitmap>()
+    val images: MutableMap<UUID, Bitmap> = object : LinkedHashMap<UUID, Bitmap>(64, 0.75f, true) {
+        // lange Listen (alle Filme): nur die zuletzt gesehenen Bilder behalten
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, Bitmap>?) = size > MAX_IMAGES
+    }
 
     /** YouTube statt Live-TV (gleiche Fläche). */
     val youtube = TtYouTube()
@@ -718,6 +721,35 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
     }
 
+    private val imageQueue = ArrayDeque<TtEntry>()
+    private val imageLoading = HashSet<UUID>()
+    private var imageJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Bild eines Eintrags nachladen, sobald die Zeile sichtbar wird (lange Listen wie „Alle Filme“ nicht komplett);
+     * zuletzt angefragte zuerst, Liste wird alle paar Bilder aufgefrischt.
+     */
+    fun requestImage(e: TtEntry) {
+        val id = e.imageId ?: return
+        if (e.imageUrl == null || id in images || !imageLoading.add(id)) return
+        imageQueue.addLast(e)
+        if (imageJob?.isActive == true) return
+        imageJob = scope.launch {
+            val loader = SingletonImageLoader.get(context)
+            var count = 0
+            while (imageQueue.isNotEmpty()) {
+                val next = imageQueue.removeLast()
+                val image = runCatching {
+                    loader.execute(ImageRequest.Builder(context).data(next.imageUrl).allowHardware(false).build()).image
+                }.getOrNull()
+                next.imageId?.let { imageLoading.remove(it) }
+                if (image != null) images[next.imageId!!] = image.toBitmap()
+                if (++count % IMAGE_REFRESH == 0) browser.refreshCurrent()
+            }
+            browser.refreshCurrent()
+        }
+    }
+
     /** Cover/Poster der Einträge laden (für die Listen), danach [onLoaded]. */
     fun loadImages(entries: List<TtEntry>, onLoaded: () -> Unit) {
         val missing = entries.filter { it.imageId != null && it.imageUrl != null && it.imageId !in images }
@@ -912,6 +944,8 @@ class TtLiveController(private val context: Context, private val where: String) 
         private const val KEY_SCALE = "scale"
         private const val MAX_M3U_LOGOS = 300
         private const val TILE_PX = 320
+        private const val MAX_IMAGES = 300
+        private const val IMAGE_REFRESH = 6
         private const val SERVER_WAIT_MS = 5_000L
         const val FORWARD_MS = 30_000L
         const val BACK_MS = 10_000L

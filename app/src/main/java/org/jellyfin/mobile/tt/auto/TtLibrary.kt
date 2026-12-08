@@ -27,6 +27,7 @@ sealed class TtNode(val title: String) {
     class Latest(val parentId: UUID, val kind: BaseItemKind?, name: String) : TtNode(name)
     class Favorites(val parentId: UUID, val kinds: List<BaseItemKind>) : TtNode("Favoriten")
     class Letters(val parentId: UUID, val kind: BaseItemKind, name: String) : TtNode(name)
+    class All(val parentId: UUID, val kind: BaseItemKind, name: String) : TtNode(name)
     class Letter(val parentId: UUID, val kind: BaseItemKind, val letter: Char) : TtNode(if (letter == '#') "0–9 …" else letter.toString())
     class Folder(val item: BaseItemDto) : TtNode(item.name.orEmpty())
     class Search(val query: String) : TtNode("„$query“")
@@ -82,6 +83,11 @@ class TtLibrary(private val api: ApiClient, private val userId: UUID) {
             is TtNode.Letters -> ("#" + ('A'..'Z').joinToString("")).map { c ->
                 TtEntry(if (c == '#') "0–9 …" else c.toString(), open = TtNode.Letter(node.parentId, node.kind, c))
             }
+            is TtNode.All -> items(
+                api.itemsApi.getItems(userId = userId, parentId = node.parentId, includeItemTypes = listOf(node.kind), recursive = true,
+                    sortBy = listOf(ItemSortBy.SORT_NAME), imageTypeLimit = 1, enableImageTypes = listOf(ImageType.PRIMARY),
+                    limit = MAX_ALL).content.items,
+            )
             is TtNode.Letter -> items(
                 api.itemsApi.getItems(userId = userId, parentId = node.parentId, includeItemTypes = listOf(node.kind), recursive = true,
                     sortBy = listOf(ItemSortBy.SORT_NAME), imageTypeLimit = 1, enableImageTypes = listOf(ImageType.PRIMARY),
@@ -120,7 +126,8 @@ class TtLibrary(private val api: ApiClient, private val userId: UUID) {
         CollectionType.MOVIES -> listOf(
             TtEntry("Weiterschauen", open = TtNode.Resume(view.id)),
             TtEntry("Neu hinzugefügt", open = TtNode.Latest(view.id, BaseItemKind.MOVIE, "Neue Filme")),
-            TtEntry("Alle Filme A–Z", open = TtNode.Letters(view.id, BaseItemKind.MOVIE, "Filme A–Z")),
+            TtEntry("Alle Filme", "alle in einer Liste zum Durchblättern", open = TtNode.All(view.id, BaseItemKind.MOVIE, "Alle Filme")),
+            TtEntry("Filme nach Buchstaben", open = TtNode.Letters(view.id, BaseItemKind.MOVIE, "Filme A–Z")),
             TtEntry("Favoriten", open = TtNode.Favorites(view.id, listOf(BaseItemKind.MOVIE))),
         )
         CollectionType.TVSHOWS -> listOf(
@@ -215,6 +222,7 @@ class TtLibrary(private val api: ApiClient, private val userId: UUID) {
 
     companion object {
         private const val IMAGE_HEIGHT = 240
+        private const val MAX_ALL = 5000
         private const val MIN_RESUME_TICKS = 60L * 10_000_000 // ab 1 Minute fragen
         private val SUPPORTED = setOf(CollectionType.MOVIES, CollectionType.TVSHOWS, CollectionType.MUSIC, CollectionType.PLAYLISTS,
             CollectionType.HOMEVIDEOS, CollectionType.MUSICVIDEOS, CollectionType.BOXSETS, CollectionType.BOOKS, null)

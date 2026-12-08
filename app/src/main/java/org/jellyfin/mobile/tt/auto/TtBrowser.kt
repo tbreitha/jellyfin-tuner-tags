@@ -30,6 +30,12 @@ import org.jellyfin.mobile.R
 class TtBrowser(private val live: TtLiveController) {
     private companion object {
         const val FAV_ROW = "laufender Sender"
+        const val ROW_DP = 84
+        const val ROW_BIG_DP = 136
+        const val TITLE_SP = 21f
+        const val TITLE_BIG_SP = 30f
+        const val SUB_SP = 16f
+        const val SUB_BIG_SP = 19f
     }
 
     class Row(
@@ -40,6 +46,8 @@ class TtBrowser(private val live: TtLiveController) {
         val image: () -> Bitmap? = { null },
         val browsable: Boolean = false,
         val hasImage: Boolean = true,
+        /** Besonders große Zeile (Auswahl der Senderliste: wenige Einträge, gut zu treffen). */
+        val big: Boolean = false,
         val onClick: () -> Unit,
     )
 
@@ -116,7 +124,7 @@ class TtBrowser(private val live: TtLiveController) {
         live.loadTags { list ->
             val selected = live.tv?.selectedList.orEmpty()
             page.rows = (listOf("") + list).map { tag ->
-                Row(tag.ifBlank { "Alle Sender" }, if (tag.equals(selected, ignoreCase = true)) "ausgewählt" else null, hasImage = false) {
+                Row(tag.ifBlank { "Alle Sender" }, if (tag.equals(selected, ignoreCase = true)) "ausgewählt" else null, hasImage = false, big = true) {
                     live.tv?.selectedList = tag
                     live.listChanged { showChannels() }
                 }
@@ -274,7 +282,7 @@ class TtBrowser(private val live: TtLiveController) {
                 Row(
                     title = if (e.play != null && e.play.id == playing) "▶ ${e.title}" else e.title,
                     subtitle = e.subtitle,
-                    image = { e.imageId?.let { live.images[it] } },
+                    image = { e.imageId?.let { id -> live.images[id] ?: null.also { live.requestImage(e) } } },
                     browsable = e.open != null,
                     hasImage = list.any { it.imageUrl != null },
                 ) {
@@ -282,7 +290,6 @@ class TtBrowser(private val live: TtLiveController) {
                     if (open != null) showLibrary(open) else if (live.playEntry(e)) close()
                 }
             }
-            live.loadImages(list) { refresh() }
             refresh(scroll = true)
         }
     }
@@ -384,8 +391,14 @@ class TtBrowser(private val live: TtLiveController) {
             val bmp = r.image()
             image.setImageBitmap(bmp)
             image.visibility = if (r.hasImage) View.VISIBLE else View.GONE
-            (texts.getChildAt(0) as TextView).text = r.title
+            val c = parent.context
+            row.minimumHeight = dp(c, if (r.big) ROW_BIG_DP else ROW_DP)
+            (texts.getChildAt(0) as TextView).apply {
+                text = r.title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (r.big) TITLE_BIG_SP else TITLE_SP)
+            }
             (texts.getChildAt(1) as TextView).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (r.big) SUB_BIG_SP else SUB_SP)
                 val sub = r.subtitleOf?.invoke() ?: r.subtitle
                 text = sub
                 visibility = if (sub.isNullOrBlank()) View.GONE else View.VISIBLE
@@ -549,10 +562,10 @@ class TtBrowser(private val live: TtLiveController) {
     private fun newRow(context: Context) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(context, 68)
-        setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 6))
+        minimumHeight = dp(context, ROW_DP)
+        setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
         addView(ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER },
-            LinearLayout.LayoutParams(dp(context, 80), dp(context, 56)).apply { marginEnd = dp(context, 12) })
+            LinearLayout.LayoutParams(dp(context, 104), dp(context, 72)).apply { marginEnd = dp(context, 14) })
         addView(
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -561,19 +574,19 @@ class TtBrowser(private val live: TtLiveController) {
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        addView(text(context, 26f, Color.rgb(0x9C, 0xA3, 0xAF)).apply { text = "›"; setPadding(dp(context, 8), 0, 0, 0) })
+        addView(text(context, 32f, Color.rgb(0x9C, 0xA3, 0xAF)).apply { text = "›"; setPadding(dp(context, 8), 0, 0, 0) })
     }
 
     private fun build(context: Context): View {
         fun dp(v: Int) = dp(context, v)
-        val title = text(context, 20f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) }
-        val back = text(context, 26f, Color.WHITE).apply {
+        val title = text(context, 22f, Color.WHITE).apply { setTypeface(typeface, Typeface.BOLD) }
+        val back = text(context, 32f, Color.WHITE).apply {
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(2), dp(16), dp(2))
             setOnClickListener { live.safe("Liste zurück") { back() } }
         }
-        val action = text(context, 16f, Color.WHITE).apply {
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+        val action = text(context, 19f, Color.WHITE).apply {
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.argb(0x99, 0xF9, 0x73, 0x16)) }
             setOnClickListener {
                 live.safe("Liste Knopf") {
@@ -589,7 +602,7 @@ class TtBrowser(private val live: TtLiveController) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(8), dp(12), dp(8))
-            addView(back, LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(back, LinearLayout.LayoutParams(dp(64), dp(56)))
             addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(action)
         }
@@ -598,6 +611,8 @@ class TtBrowser(private val live: TtLiveController) {
             divider = GradientDrawable().apply { setColor(Color.argb(0x22, 0xFF, 0xFF, 0xFF)) }
             dividerHeight = dp(1)
             isVerticalScrollBarEnabled = true
+            // lange Listen (alle Filme): Bildlaufleiste rechts zum Ziehen
+            isFastScrollEnabled = true
             setOnItemClickListener { _, _, position, _ ->
                 live.safe("Liste wählen") { stack.lastOrNull()?.rows?.getOrNull(position)?.onClick?.invoke() }
             }
