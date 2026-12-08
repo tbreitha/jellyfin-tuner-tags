@@ -184,6 +184,8 @@ class TtLiveController(private val context: Context, private val where: String) 
         try {
             val user = runCatching { controller.loadSavedServerUser() }.getOrNull()?.user
             if (user?.accessToken == null) {
+                connected = false
+                serverFailed = true
                 offline("Nicht bei Jellyfin angemeldet – TV-Listen und YouTube gehen trotzdem.")
                 scheduleServerRetry()
                 return
@@ -194,10 +196,43 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
     }
 
-    /** Jellyfin noch nicht da (kein Server, keine Anmeldung): gleich noch einmal versuchen (Netz zurück, Ansicht wieder offen). */
+    /**
+     * Ist Jellyfin nutzbar – Server antwortet **und** die Anmeldung gilt (höchstens [QUICK_CHECK_MS] warten)?
+     * Angemeldete Abfrage (/Users/Me): scheitert bei nicht erreichbarem Server und bei Abmeldung in der App.
+     */
+    private suspend fun serverReachable(): Boolean = kotlinx.coroutines.withTimeoutOrNull(QUICK_CHECK_MS) {
+        runCatching {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                api.request(org.jellyfin.sdk.api.client.HttpMethod.GET, "/Users/Me", emptyMap(), emptyMap(), null)
+            }
+        }.isSuccess
+    } ?: false
+
+    /** In der Handy-App noch angemeldet? */
+    private suspend fun loggedIn(): Boolean =
+        runCatching { controller.loadSavedServerUser() }.getOrNull()?.user?.accessToken != null
+
+    /**
+     * Ansicht wieder offen bzw. Netz gewechselt: fehlt Jellyfin, neu versuchen; war es da, kurz prüfen, ob der
+     * Server noch antwortet (sonst Live TV und Mediathek aus der Übersicht nehmen und regelmäßig nachsehen).
+     */
     private fun retryServer() {
-        if (connected || connecting) return
-        scope.launch { connect() }
+        if (connecting) return
+        if (!connected) {
+            scope.launch { connect() }
+            return
+        }
+        scope.launch {
+            val login = loggedIn()
+            if ((login && serverReachable()) || !connected) return@launch
+            connected = false
+            serverFailed = true
+            offline(
+                if (!login) "Nicht bei Jellyfin angemeldet – TV-Listen und YouTube gehen trotzdem."
+                else "Keine Verbindung zum Jellyfin-Server – TV-Listen und YouTube gehen trotzdem.",
+            )
+            scheduleServerRetry()
+        }
     }
 
     /** Solange Jellyfin fehlt, regelmäßig nachsehen – Live TV und Mediathek kommen dann von selbst dazu. */
@@ -219,13 +254,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         autoPlayer.audioOffsetMs = t.audioOffsetMs
         showHomeIfIdle()
         // kurz nachfragen, ob der Server überhaupt antwortet (sonst warten die Abfragen bis zu ~40 s)
-        val reachable = kotlinx.coroutines.withTimeoutOrNull(QUICK_CHECK_MS) {
-            runCatching {
-                kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    api.request(org.jellyfin.sdk.api.client.HttpMethod.GET, "/System/Info/Public", emptyMap(), emptyMap(), null)
-                }
-            }.isSuccess
-        } ?: false
+        val reachable = serverReachable()
         val list = if (!reachable) null else runCatching { t.channels() }.onFailure { Timber.e(it, "Sender laden") }.getOrNull()
         if (list == null) {
             connected = false
@@ -236,6 +265,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
         serverFailed = false
         connected = true
+        offlineText = null
         serverRetryJob?.cancel()
         Timber.i("Jellyfin verbunden, %d Sender", list.size)
         // Übersicht offen: Live TV und Mediathek dazunehmen (es startet nichts von selbst)
@@ -244,7 +274,12 @@ class TtLiveController(private val context: Context, private val where: String) 
     }
 
     /** Ohne Jellyfin-Server: Hinweis und Übersicht (dort sind die eigenen M3U-Listen). */
+    // zuletzt gemeldeter Grund (die 15-s-Wiederholung soll die Übersicht nicht jedes Mal neu aufbauen)
+    private var offlineText: String? = null
+
     private fun offline(text: String) {
+        if (text == offlineText) return
+        offlineText = text
         Timber.i("Ohne Jellyfin: %s", text)
         // läuft schon etwas (z. B. M3U-Sender, YouTube), nicht dazwischenfunken – nur die Übersicht auffrischen
         if (!showHomeIfIdle()) browser.refreshHome()
