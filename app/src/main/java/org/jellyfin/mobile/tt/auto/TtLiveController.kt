@@ -175,13 +175,40 @@ class TtLiveController(private val context: Context, private val where: String) 
         autoPlayer.release()
     }
 
+    private var connecting = false
+    private var serverRetryJob: kotlinx.coroutines.Job? = null
+
     private suspend fun connect() {
-        val user = runCatching { controller.loadSavedServerUser() }.getOrNull()?.user
-        if (user?.accessToken == null) {
-            offline("Nicht bei Jellyfin angemeldet – eigene M3U-Listen gehen trotzdem.")
-            return
+        if (connecting) return
+        connecting = true
+        try {
+            val user = runCatching { controller.loadSavedServerUser() }.getOrNull()?.user
+            if (user?.accessToken == null) {
+                offline("Nicht bei Jellyfin angemeldet – TV-Listen und YouTube gehen trotzdem.")
+                scheduleServerRetry()
+                return
+            }
+            startWithUser(user.userId)
+        } finally {
+            connecting = false
         }
-        startWithUser(user.userId)
+    }
+
+    /** Jellyfin noch nicht da (kein Server, keine Anmeldung): gleich noch einmal versuchen (Netz zurück, Ansicht wieder offen). */
+    private fun retryServer() {
+        if (connected || connecting) return
+        scope.launch { connect() }
+    }
+
+    /** Solange Jellyfin fehlt, regelmäßig nachsehen – Live TV und Mediathek kommen dann von selbst dazu. */
+    private fun scheduleServerRetry() {
+        if (serverRetryJob?.isActive == true) return
+        serverRetryJob = scope.launch {
+            while (!connected) {
+                kotlinx.coroutines.delay(SERVER_RETRY_MS)
+                if (!connected && !connecting) connect()
+            }
+        }
     }
 
     /** Mit angemeldetem Benutzer starten (auch für die Debug-Vorschau, die sich selbst anmeldet). */
@@ -191,13 +218,25 @@ class TtLiveController(private val context: Context, private val where: String) 
         library = TtLibrary(api, userId)
         autoPlayer.audioOffsetMs = t.audioOffsetMs
         showHomeIfIdle()
-        val list = runCatching { t.channels() }.getOrElse {
-            Timber.e(it, "Sender laden")
+        // kurz nachfragen, ob der Server überhaupt antwortet (sonst warten die Abfragen bis zu ~40 s)
+        val reachable = kotlinx.coroutines.withTimeoutOrNull(QUICK_CHECK_MS) {
+            runCatching {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    api.request(org.jellyfin.sdk.api.client.HttpMethod.GET, "/System/Info/Public", emptyMap(), emptyMap(), null)
+                }
+            }.isSuccess
+        } ?: false
+        val list = if (!reachable) null else runCatching { t.channels() }.onFailure { Timber.e(it, "Sender laden") }.getOrNull()
+        if (list == null) {
+            connected = false
             serverFailed = true
             offline("Keine Verbindung zum Jellyfin-Server – TV-Listen und YouTube gehen trotzdem.")
+            scheduleServerRetry()
             return
         }
+        serverFailed = false
         connected = true
+        serverRetryJob?.cancel()
         Timber.i("Jellyfin verbunden, %d Sender", list.size)
         // Übersicht offen: Live TV und Mediathek dazunehmen (es startet nichts von selbst)
         browser.refreshHome()
@@ -424,6 +463,8 @@ class TtLiveController(private val context: Context, private val where: String) 
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {
                 scope.launch {
+                    // Jellyfin fehlte bisher: mit dem neuen Netz gleich wieder versuchen
+                    retryServer()
                     if (!waitingForNetwork) return@launch
                     waitingForNetwork = false
                     retryCount = 0
@@ -586,6 +627,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Ansicht wieder sichtbar: war sie von der anderen Variante angehalten, Sender fortsetzen. */
     fun resume() {
+        retryServer()
         syncDriveLock()
         takenOverMedia?.let { (item, ticks) ->
             takenOverMedia = null
@@ -985,6 +1027,8 @@ class TtLiveController(private val context: Context, private val where: String) 
         private const val VOICE_MIN_SCORE = 70
 
         private const val MAX_RETRIES = 6
+        private const val QUICK_CHECK_MS = 4_000L
+        private const val SERVER_RETRY_MS = 15_000L
         private val RETRY_DELAYS = longArrayOf(1_500, 3_000, 5_000, 8_000, 12_000, 20_000)
         private const val STABLE_MS = 30_000L
     }
