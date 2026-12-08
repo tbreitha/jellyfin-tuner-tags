@@ -1,0 +1,79 @@
+# Jellyfin AA in Android Auto – Installation, damit die App im Auto erscheint
+
+Jellyfin AA bringt zwei Einträge für Android Auto mit: **„Live TV + Karte“** (Projektions-App, geteilter Bildschirm neben Maps) und **„Live TV Vollbild“** (Car-App-Bibliothek). Beide erscheinen im Auto **nur**, wenn Android Auto der Installation vertraut. Dieses Dokument erklärt, warum, und wie man die App so installiert, dass sie mit **jeder** Verbindung angezeigt wird: per Kabel, mit beliebigen Wireless-Adaptern oder mit dem kabellosen Android Auto des Autos.
+
+## Kurzfassung
+
+- **Nur „Unbekannte Quellen“ in den Android-Auto-Entwickleroptionen reicht nicht.** Diese Einstellung gilt nur für Medien-, Navigations- und Nachrichten-Apps, nicht für Projektions- und Vollbild-Apps.
+- **Lösung ohne Root:** die APK mit **[KingInstaller](https://github.com/fcaronte/KingInstaller)** installieren (Shizuku-Methode mit **[Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next/releases)**). Danach ist die App für Android Auto „aus dem Play Store“ und erscheint überall.
+- **Jedes Update genauso installieren.** Ein normales Installieren (Datei antippen, `adb install`) überschreibt den Eintrag, und die App verschwindet wieder aus dem Auto.
+
+## Warum die App fehlt
+
+Android Auto prüft jede App, bevor sie im Launcher erscheint (Log-Tag `CAR.VALIDATOR`). Ausschlaggebend ist, **wer die App installiert hat**. Für Projektions-Apps (`CATEGORY_PROJECTION_OEM`) und Car-App-Bibliothek-Apps (TEMPLATE) gilt:
+
+| Installation | Ergebnis in Android Auto |
+| --- | --- |
+| APK angetippt oder `adb install` | `Package DENIED; failed all other checks` – App fehlt |
+| als Installationsquelle ist der Play Store eingetragen (KingInstaller) | App erscheint |
+| Autoradio meldet sich als Googles „Desktop Head Unit“ | alle Prüfungen werden übersprungen – App erscheint |
+
+Den letzten Fall nutzt der **Entwicklermodus des AAWireless-Adapters**: Er meldet sich wie Googles Test-Autoradio (DHU). Deshalb funktionierten Fermata Auto und Jellyfin AA lange nur mit AAWireless, aber nicht mit Kabel oder Billig-Adaptern. Das hängt allerdings an einem Schalter, den Google auf seinen Servern steuert, und kann jederzeit aufhören.
+
+Hintergrund und Nachweis (aus dem Code von Android Auto 17.7): [Fermata Auto, Issue #846](https://github.com/AndreyPavlenko/Fermata/issues/846).
+
+## Schritt für Schritt (ohne Root)
+
+### 1. Shizuku-Next einrichten
+
+KingInstaller braucht für die zuverlässige Methode **Shizuku**. Auf neuen Android-Versionen (getestet: Pixel 11, Android 17) ist **Shizuku-Next** zu empfehlen. Das offizielle Shizuku 13.6.0 ließ sich dort nach einem Neustart oft nicht mehr starten (App schließt sich sofort). Geholfen hat nur Deinstallieren und Neuinstallieren.
+
+1. Ein vorhandenes Shizuku **deinstallieren**. Shizuku-Next hat denselben Paketnamen (`moe.shizuku.privileged.api`), ist aber anders signiert.
+2. `shizuku-v<version>-next.apk` von den [Shizuku-Next-Releases](https://github.com/rushiranpise/Shizuku-Next/releases) installieren (nicht die `-debug`-Datei).
+3. Handy einmal **neu starten**, damit kein alter Shizuku-Dienst mehr läuft.
+4. In den Entwickleroptionen **„Kabelloses Debugging“** einschalten, in Shizuku-Next koppeln und starten.
+5. Empfohlen: In den Entwickleroptionen „Zeitlimit für ADB-Autorisierung deaktivieren“ einschalten und Shizuku-Next in den Akku-Einstellungen auf „Nicht eingeschränkt“ stellen.
+
+Nach jedem Neustart des Handys muss Shizuku-Next neu gestartet werden (ohne Root geht das nur über kabelloses Debugging). Für den **Betrieb im Auto ist das egal**. Shizuku wird nur zum **Installieren** gebraucht.
+
+### 2. Jellyfin AA mit KingInstaller installieren
+
+1. [KingInstaller](https://github.com/fcaronte/KingInstaller) installieren und ihm in Shizuku-Next die Berechtigung erteilen.
+2. Falls Jellyfin AA schon installiert ist: **deinstallieren**, damit die Neuinstallation einen frischen Installationseintrag bekommt. Achtung: Dabei gehen die Einstellungen verloren (Server-Anmeldung, eigene M3U-Listen, Fahrt-Sperre).
+3. `jellyfin-AA-<version>.apk` mit KingInstaller installieren: zuerst die klassische Methode, sonst mit dem Schalter **„Shizuku Trick“**.
+4. In Android Auto unter **Launcher anpassen** prüfen, dass „Live TV + Karte“ und „Live TV Vollbild“ eingeschaltet sind.
+
+### 3. Prüfen (optional, per adb)
+
+```
+adb shell dumpsys package de.koweco.jellyfin.mobile | grep -E "installerPackageName|initiatingPackageName"
+```
+
+Richtig ist:
+
+```
+installerPackageName=com.android.vending
+initiatingPackageName=com.google.android.packageinstaller
+```
+
+Steht dort `initiatingPackageName=com.android.shell` oder `installerPackageName=null`, wurde die App normal installiert und erscheint im Auto nur mit AAWireless im Entwicklermodus. Ein `adb install -i com.android.vending` hilft **nicht**, weil Android Auto den Auslöser der Installation (hier die Shell) prüft.
+
+### 4. Updates
+
+Neue Versionen **immer mit KingInstaller** über die vorhandene App installieren. Dabei bleiben die Einstellungen erhalten, und der Play-Store-Eintrag bleibt bestehen. Ein Update auf anderem Weg (Datei antippen, `adb install`, Update aus einem anderen Store) macht den Eintrag kaputt. Dann fehlt die App im Auto wieder, bis sie erneut mit KingInstaller installiert wird.
+
+## Getestet
+
+Pixel 11 Pro, Android 17, Android Auto 17.x, Audi A5 (12,3″, 1920 × 720):
+
+| Verbindung | normal installiert | mit KingInstaller |
+| --- | --- | --- |
+| AAWireless (Entwicklermodus) | ✓ | ✓ |
+| USB-Kabel | ✗ | ✓ |
+| No-Name-Wireless-Adapter | ✗ | ✓ |
+
+Für **Fermata Auto** gilt dasselbe. Vor dem Neuinstallieren unter *Einstellungen → Export preferences* die Einstellungen sichern.
+
+## Hinweis
+
+Video während der Fahrt nur für Beifahrer und Mitfahrer hinten. Die Fahrerin oder der Fahrer darf in Deutschland während der Fahrt kein Video ansehen (§ 23 Abs. 1a StVO). Die Fahrt-Sperre der App kann das Bild während der Fahrt ausblenden.

@@ -43,6 +43,8 @@
 <a href="https://repo.jellyfin.org/releases/client/android/">Download archive</a>
 </p>
 
+> **Jellyfin AA (Zweig `android-aa`):** Damit „Live TV + Karte“ und „Live TV Vollbild“ in Android Auto auch per Kabel oder mit beliebigen Wireless-Adaptern erscheinen, muss die APK mit KingInstaller (über Shizuku-Next) installiert werden – Anleitung: [ANDROID-AUTO.md](ANDROID-AUTO.md).
+
 Jellyfin Mobile is an Android app that connects to Jellyfin instances and integrates with the [official web client](https://github.com/jellyfin/jellyfin-web).
 We welcome all contributions and pull requests! If you have a larger feature in mind please open an issue so we can discuss the implementation before you start.
 Even though the client is only a web wrapper there are still lots of improvements and bug fixes that can be accomplished with Android and Kotlin knowledge.
