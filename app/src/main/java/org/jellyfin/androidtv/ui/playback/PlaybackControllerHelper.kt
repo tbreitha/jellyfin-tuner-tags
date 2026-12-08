@@ -178,6 +178,11 @@ fun PlaybackController.applyMediaSegments(
 	val mediaSegmentRepository by fragment.inject<MediaSegmentRepository>()
 
 	fragment?.clearSkipOverlay()
+	// Tuner-Tags: Live-TV-Sender haben keine Segmente – Abfrage sparen, damit das Bild nach dem Umschalten früher startet
+	if (item.type == org.jellyfin.sdk.model.api.BaseItemKind.TV_CHANNEL) {
+		callback()
+		return
+	}
 	fragment.lifecycleScope.launch {
 		val mediaSegments = runCatching {
 			mediaSegmentRepository.getSegmentsForItem(item)

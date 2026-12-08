@@ -401,6 +401,10 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         mCurrentPosition = newPos != -1 ? newPos : mCurrentPosition;
     }
 
+    // Tuner-Tags: zwischengespeichertes Geräteprofil für Live TV (siehe buildExoPlayerOptions)
+    private DeviceProfile ttLiveProfile;
+    private long ttLiveProfileAt;
+
     public void play(long position) {
         play(position, null);
     }
@@ -542,11 +546,22 @@ public class PlaybackController implements PlaybackControllerNotifiable {
         if (!isLiveTv && currentMediaSource != null) {
             internalOptions.setMediaSourceId(currentMediaSource.getId());
         }
-        DeviceProfile internalProfile = DeviceProfileKt.createDeviceProfile(
-                mFragment.getContext(),
-                userPreferences.getValue(),
-                get(ServerVersion.class)
-        );
+        // Tuner-Tags: beim Umschalten zwischen Live-TV-Sendern das Geräteprofil wiederverwenden
+        // (die Decoder-Abfrage über MediaCodecList kostet auf Fernsehern spürbar Zeit)
+        DeviceProfile internalProfile;
+        if (isLiveTv && ttLiveProfile != null && android.os.SystemClock.elapsedRealtime() - ttLiveProfileAt < 10 * 60_000L) {
+            internalProfile = ttLiveProfile;
+        } else {
+            internalProfile = DeviceProfileKt.createDeviceProfile(
+                    mFragment.getContext(),
+                    userPreferences.getValue(),
+                    get(ServerVersion.class)
+            );
+            if (isLiveTv) {
+                ttLiveProfile = internalProfile;
+                ttLiveProfileAt = android.os.SystemClock.elapsedRealtime();
+            }
+        }
         internalOptions.setProfile(internalProfile);
         return internalOptions;
     }

@@ -67,7 +67,8 @@ fun CustomPlaybackOverlayFragment.playChannel(id: UUID) {
 
 	lifecycleScope.launch {
 		runCatching {
-			withContext(Dispatchers.IO) {
+			// Tuner-Tags: Nachbarsender wurden evtl. schon vorab geholt (spart eine Abfrage beim Umschalten)
+			org.jellyfin.androidtv.tt.ChannelPrefetch.take(id) ?: withContext(Dispatchers.IO) {
 				api.userLibraryApi.getItem(id).content
 			}
 		}.fold(

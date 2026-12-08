@@ -1443,6 +1443,8 @@ public class CustomPlaybackOverlayFragment extends Fragment implements LiveTvGui
                 binding.itemTitle.setVisibility(View.GONE);
                 binding.itemSubtitle.setVisibility(View.GONE);
                 ttPanel.showBanner(current.getId());
+                // Nachbarsender vorab holen (Kanal +/- startet dann ohne die Abfrage des Sender-Elements)
+                ttPanel.prefetchNeighbours(current.getId());
             } else if (imageUrl != null) {
                 binding.itemLogo.setVisibility(View.VISIBLE);
                 binding.itemTitle.setVisibility(View.GONE);

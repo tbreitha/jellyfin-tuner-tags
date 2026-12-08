@@ -223,6 +223,21 @@ class LiveChannelPanel(
 		return list[Math.floorMod(i + step, list.size)].id
 	}
 
+	/**
+	 * Nachbarsender (nächster/vorheriger in der gewählten Liste) für schnelleres Umschalten vorab holen
+	 * (nur die Sender-Daten, kein Tuner, siehe [ChannelPrefetch]).
+	 */
+	fun prefetchNeighbours(currentChannel: UUID) {
+		scope.launch {
+			if (data.channels.isNullOrEmpty()) {
+				preload()
+				loadJob?.join()
+			}
+			val ids = listOfNotNull(neighbour(currentChannel, 1), neighbour(currentChannel, -1)).filter { it != currentChannel }
+			if (ids.isNotEmpty()) ChannelPrefetch.prefetch(scope, ids)
+		}
+	}
+
 	/** Fokus (erneut) in die Liste holen, z. B. wenn eine Taste noch bei der Wiedergabe gelandet ist. */
 	fun focusList() {
 		focusTick++
