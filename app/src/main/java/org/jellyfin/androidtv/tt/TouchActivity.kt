@@ -1,5 +1,6 @@
 package org.jellyfin.androidtv.tt
 
+import androidx.lifecycle.lifecycleScope
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.UiModeManager
@@ -86,6 +87,14 @@ class TouchActivity : ComponentActivity() {
 
 		val server = prefs.getString(KEY_SERVER, null)
 		if (server.isNullOrBlank()) showServerInput(null) else showWeb(server, savedInstanceState)
+
+		// höchstens alle 12 h nach einer neuen Version auf GitHub suchen
+		TtUpdater.checkOnStart(this, lifecycleScope)
+	}
+
+	override fun onResume() {
+		super.onResume()
+		TtUpdater.resumePendingInstall(this)
 	}
 
 	// ---------- Serveradresse ----------

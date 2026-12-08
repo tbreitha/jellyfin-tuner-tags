@@ -76,6 +76,9 @@ class MainActivity : FragmentActivity() {
 				}
 			}
 		}
+
+		// Jellyfin TT: höchstens alle 12 h nach einer neuen Version auf GitHub suchen
+		org.jellyfin.androidtv.tt.TtUpdater.checkOnStart(this, lifecycleScope)
 	}
 
 	override fun onResume() {
@@ -86,6 +89,7 @@ class MainActivity : FragmentActivity() {
 		applyTheme()
 
 		interactionTrackerViewModel.activityPaused = false
+		org.jellyfin.androidtv.tt.TtUpdater.resumePendingInstall(this)
 	}
 
 	private fun validateAuthentication(): Boolean {

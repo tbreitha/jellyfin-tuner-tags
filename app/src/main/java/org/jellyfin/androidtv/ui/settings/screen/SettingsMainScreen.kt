@@ -2,9 +2,12 @@ package org.jellyfin.androidtv.ui.settings.screen
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import org.jellyfin.androidtv.BuildConfig
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.tt.TtUpdater
 import org.jellyfin.androidtv.ui.base.Icon
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.list.ListButton
@@ -74,6 +77,18 @@ fun SettingsMainScreen() {
 
 		}
 
+		// Jellyfin TT: neue Version auf GitHub suchen und installieren
+		item {
+			val context = LocalContext.current
+			ListButton(
+				leadingContent = { Icon(painterResource(R.drawable.ic_loop), contentDescription = null) },
+				headingContent = { Text(stringResource(R.string.tt_update_check)) },
+				captionContent = { Text(stringResource(R.string.tt_update_check_caption, BuildConfig.VERSION_NAME)) },
+				onClick = { (context.findActivity())?.let { TtUpdater.checkNow(it) } },
+				modifier = Modifier.focusKey("tt_update"),
+			)
+		}
+
 		item {
 			ListButton(
 				leadingContent = { Icon(painterResource(R.drawable.ic_jellyfin), contentDescription = null) },
@@ -83,4 +98,10 @@ fun SettingsMainScreen() {
 			)
 		}
 	}
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+	is android.app.Activity -> this
+	is android.content.ContextWrapper -> baseContext.findActivity()
+	else -> null
 }
