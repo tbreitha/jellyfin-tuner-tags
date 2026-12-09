@@ -228,7 +228,7 @@ class TtBrowser(private val live: TtLiveController) {
     private fun tileTv() = live.tile(R.drawable.ic_tt_tv, Color.rgb(0xFB, 0x92, 0x3C), Color.rgb(0xC2, 0x41, 0x0C))
     private fun tileLibrary() = live.tile(R.drawable.ic_tt_library, Color.rgb(0xAA, 0x5C, 0xC3), Color.rgb(0x00, 0xA4, 0xDC))
     private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
-    private fun tilePluto() = live.tile(R.drawable.ic_tt_pluto, Color.rgb(0x47, 0x55, 0x69), Color.rgb(0x0F, 0x17, 0x2A))
+    private fun tilePluto() = live.logoTile(R.drawable.ic_tt_pluto_logo, Color.rgb(0xFF, 0xF2, 0x00))
 
     /** Pluto TV direkt aus der Übersicht – gespeicherte Liste (Name wie am Handy) oder die eingebaute. */
     private fun showPluto() {

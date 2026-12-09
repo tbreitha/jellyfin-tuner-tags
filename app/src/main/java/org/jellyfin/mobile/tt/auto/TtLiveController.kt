@@ -345,6 +345,25 @@ class TtLiveController(private val context: Context, private val where: String) 
         bitmap
     }
 
+    /** Kachel mit farbigem Original-Logo (nicht weiß eingefärbt) auf einfarbigem Grund, z. B. Pluto TV. */
+    fun logoTile(@androidx.annotation.DrawableRes logo: Int, background: Int): Bitmap = tiles.getOrPut(Triple(logo, background, 0)) {
+        val size = TILE_PX
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = background }
+        canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.22f, size * 0.22f, paint)
+        androidx.core.content.ContextCompat.getDrawable(context, logo)?.let { d ->
+            // Seitenverhältnis des Logos behalten, mittig mit Rand
+            val w = size * 0.78f
+            val h = w * d.intrinsicHeight / d.intrinsicWidth.coerceAtLeast(1)
+            val left = ((size - w) / 2).toInt()
+            val top = ((size - h) / 2).toInt()
+            d.setBounds(left, top, left + w.toInt(), top + h.toInt())
+            d.draw(canvas)
+        }
+        bitmap
+    }
+
     /** Gespeicherte M3U-Listen (am Handy angelegt). */
     fun m3uLists(): List<TtM3uList> = TtM3u.lists(context)
 
