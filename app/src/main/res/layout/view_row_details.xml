@@ -212,7 +212,7 @@
                 android:adjustViewBounds="true"
                 android:background="@drawable/shape_card"
                 android:scaleType="centerInside"
-                tools:srcCompat="@drawable/app_banner" />
+                tools:srcCompat="@mipmap/app_banner" />
         </FrameLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 </RelativeLayout>
