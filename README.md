@@ -3,14 +3,16 @@
 Eigene Variante von **Jellyfin 12.4** (Server + Weboberfläche) mit Erweiterungen für Live TV,
 einer Seitenleiste im Emby-Stil und einigen Fehlerbehebungen. Ausgeliefert als **eigenständiges
 Ubuntu-Paket** (Server, Web, FFmpeg und alle Bibliotheken in einem `.deb`) und als **Docker-Image**.
-Dazu gibt es die passende **Android-TV-App „Jellyfin TT“** für die Bedienung mit der Fernbedienung.
+Dazu gibt es die passende **Android-TV-App „Moviefy ATV“** (früher „Jellyfin TT“) für die Bedienung mit der Fernbedienung
+und **„Moviefy“** für Handy, Tablet und **Android Auto** (Live TV, eigene M3U-Listen, Pluto TV, YouTube und Mediathek im Auto).
 
 | | |
 |---|---|
 | Server (dieses Repo) | Zweig `tuner-tags` |
 | Weboberfläche | [jellyfin-web-tuner-tags](https://github.com/tbreitha/jellyfin-web-tuner-tags), Zweig `tuner-tags` |
-| Android-TV-App | Zweig [`android-tv`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-tv) |
-| Pakete | [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) – `.deb`, Docker-Image (`.tar.zst`), `compose.yaml`, TV-App (`.apk`) |
+| Android-TV-App „Moviefy ATV“ | Zweig [`android-tv`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-tv) |
+| Handy/Android-Auto-App „Moviefy“ | Zweig [`android-aa`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-aa) – Installation fürs Auto: [ANDROID-AUTO.md](https://github.com/tbreitha/jellyfin-tuner-tags/blob/android-aa/ANDROID-AUTO.md) |
+| Pakete | [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) – `.deb`, Docker-Image (`.tar.zst`), `compose.yaml`, TV-App und Handy-/Auto-App (`.apk`) |
 
 ## Funktionen
 
@@ -90,7 +92,11 @@ docker compose up -d
 - Hardware-Transkodierung (Intel/AMD): `/dev/dri` durchreichen und die GID der Gruppe `render` per `group_add`.
 - Details: [packaging/tuner-tags-docker/README.md](packaging/tuner-tags-docker/README.md)
 
-## Android-TV-App „Jellyfin TT“
+## Android-TV-App „Moviefy ATV“
+
+![Obere Leiste von Moviefy ATV](docs/screenshots/moviefy-atv-leiste.png)
+
+![Pluto TV in Moviefy ATV: Kategorien und Sender mit Programm](docs/screenshots/moviefy-atv-pluto.png)
 
 Basiert auf [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv) 0.20.1 und nutzt die
 Erweiterungen dieses Servers. **Eine App für alle Geräte:** auf dem Fernseher die TV-Oberfläche, auf Handy und Tablet
@@ -108,11 +114,36 @@ Erweiterungen dieses Servers. **Eine App für alle Geräte:** auf dem Fernseher 
 - **Multiview** in der oberen Leiste: zwei Sender nebeneinander, ◀ ▶ wechselt Bild und Ton, OK öffnet die
   Senderauswahl mit Logo und EPG.
 - **Ausweichsender** über den Server (Schalter in den Live-TV-Einstellungen des Servers).
+- **Pluto TV** in der oberen Leiste: Kategorien und Sender mit Logo und Programm, direkt von Pluto (ohne Server).
+- **Timeshift, Aufnahme aus dem EPG und Erinnerungen** für Live TV; **Update-Funktion** über die Releases.
 
 **Installation:** `jellyfin-tt-tv_<version>.apk` aus den Releases auf den Fernseher bringen (USB-Stick mit Dateimanager,
 „Downloader“-App oder `adb install jellyfin-tt-tv_<version>.apk`) und installieren; „Unbekannte Quellen“ muss für die
 installierende App erlaubt sein. Bauen: Zweig `android-tv`, `REV=<n> packaging-tt/baue-apk.sh` (JDK 21, Android-SDK,
 eigener Signierschlüssel).
+
+## Handy- und Android-Auto-App „Moviefy“
+
+Basiert auf [Jellyfin for Android](https://github.com/jellyfin/jellyfin-android) und bringt Live TV, eigene
+M3U-Listen, Pluto TV, YouTube und die Mediathek ins Auto – mit großen Kacheln und Knöpfen für die Bedienung am
+Autodisplay, Sprachbefehlen („Hey Google, spiele ZDF auf Moviefy“) und automatischem Neuverbinden im Funkloch.
+Video während der Fahrt nur für Mitfahrer (§ 23 Abs. 1a StVO).
+
+| | |
+|---|---|
+| ![Übersicht](docs/screenshots/moviefy-auto-uebersicht.png) | ![Live TV](docs/screenshots/moviefy-auto-live-tv.png) |
+| Übersicht | Live TV mit Programm |
+| ![Pluto TV – Kategorien](docs/screenshots/moviefy-auto-pluto-kategorien.png) | ![Pluto TV – alle Sender](docs/screenshots/moviefy-auto-pluto-sender.png) |
+| Pluto TV – Kategorien | Pluto TV – alle Sender mit Programm |
+| ![TV-Listen](docs/screenshots/moviefy-auto-tv-listen.png) | |
+| Eigene TV-Listen (M3U) | |
+
+**Installation fürs Auto:** mit KingInstaller über Shizuku-Next, sonst erscheint die App nur mit AAWireless im
+Entwicklermodus – Anleitung: [ANDROID-AUTO.md](https://github.com/tbreitha/jellyfin-tuner-tags/blob/android-aa/ANDROID-AUTO.md).
+Auf Geräten ohne KingInstaller (z. B. Tablet) wird ganz normal installiert.
+
+Screenshots aus der Android-Auto-Testumgebung (Desktop Head Unit) bzw. vom Fernseher; Pluto TV ist eine Marke der
+Paramount Global, Moviefy ist kein offizieller Jellyfin- oder Pluto-TV-Client.
 
 ## Selbst bauen
 
