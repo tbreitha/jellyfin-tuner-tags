@@ -144,7 +144,7 @@ private fun MainToolbar(
 							}
 						},
 						colors = if (activeButton == MainToolbarActiveButton.Home) activeButtonColors else ButtonDefaults.colors(),
-						content = { Text(stringResource(R.string.lbl_home)) }
+						content = { org.jellyfin.androidtv.tt.TtToolbarLabel(R.drawable.ic_tt_bar_home, org.jellyfin.androidtv.tt.BAR_HOME, stringResource(R.string.lbl_home)) }
 					)
 					Button(
 						onClick = {
@@ -153,7 +153,7 @@ private fun MainToolbar(
 							}
 						},
 						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
-						content = { Text(stringResource(R.string.lbl_search)) }
+						content = { org.jellyfin.androidtv.tt.TtToolbarLabel(R.drawable.ic_tt_bar_search, org.jellyfin.androidtv.tt.BAR_SEARCH, stringResource(R.string.lbl_search)) }
 					)
 					// Tuner-Tags: Live TV (Guide), Multiview und Senderliste direkt erreichbar
 					TtToolbarButtons(
