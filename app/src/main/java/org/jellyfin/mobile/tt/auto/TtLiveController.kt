@@ -646,7 +646,12 @@ class TtLiveController(private val context: Context, private val where: String) 
     suspend fun playVoice(query: String, minScore: Int, reportMiss: Boolean): Boolean {
         val t = tv
         val jellyfin = if (t != null) runCatching { t.channels() + t.allChannels() }.getOrDefault(emptyList()).distinctBy { it.id } else emptyList()
+        // Pluto TV immer dabei (auch ohne Eintrag in den TV-Listen); Kanal +/− schaltet danach in der Kategorie
+        val pluto = runCatching { TtPluto.cached() }.onFailure { Timber.w(it, "Sprachsuche Pluto TV") }.getOrNull()
+        pluto?.epg?.let { m3uEpg.putAll(it) }
+        val plutoChannels = pluto?.channels.orEmpty()
         val m3u = (m3uChannels.map { it to m3uName } +
+            plutoChannels.map { it to "${TtPluto.LIST_NAME} · ${it.group ?: "Alle Sender"}" } +
             (favorites() + recent()).filter { it.isM3u }.map { it.asM3u() to (it.list ?: "Favoriten") })
             .distinctBy { it.first.url }
         val candidates = jellyfin.map { TtVoice.Candidate(TtLiveTv.label(it), it.name.orEmpty(), it.channelNumber, it) } +
@@ -664,7 +669,12 @@ class TtLiveController(private val context: Context, private val where: String) 
                 val list = hit.second as String
                 browser.close()
                 val sameList = m3uChannels.any { it.url == c.url }
-                playDirect(c, if (sameList) m3uChannels else listOf(c), if (sameList) m3uName else list)
+                val plutoGroup = if (!sameList && TtPluto.isChannel(c.url)) plutoChannels.filter { it.group == c.group }.takeIf { it.isNotEmpty() } else null
+                when {
+                    sameList -> playDirect(c, m3uChannels, m3uName)
+                    plutoGroup != null -> playDirect(c, plutoGroup, list)
+                    else -> playDirect(c, listOf(c), list)
+                }
             }
             else -> {
                 if (reportMiss) renderer.flash("„$query“ – keinen passenden Sender, Film oder Serie gefunden")

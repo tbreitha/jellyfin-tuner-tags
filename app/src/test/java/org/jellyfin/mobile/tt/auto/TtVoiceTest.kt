@@ -51,4 +51,12 @@ class TtVoiceTest {
         assertEquals("Avatar", TtVoice.best("Avatar", films, 50)?.value)
         assertEquals("Die Rosenheim-Cops", TtVoice.best("Rosenheim Cops", films, 50)?.value)
     }
+
+    @Test
+    fun `Pluto-Sender mit längerem Namen`() {
+        val pluto = listOf(c("Comedy Central South Park"), c("Top Gear"), c("DAZN Darts x Pluto TV"), c("Pluto TV Snooker 900"), c("NFL Channel"))
+        assertEquals("Comedy Central South Park", TtVoice.best("South Park", pluto, 70)?.value)
+        assertEquals("Top Gear", TtVoice.best("Top Gear", pluto, 70)?.value)
+        assertEquals("Pluto TV Snooker 900", TtVoice.best("Snooker", pluto, 70)?.value)
+    }
 }

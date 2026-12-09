@@ -35,6 +35,14 @@ object TtPluto {
     fun isList(url: String): Boolean = url.startsWith("pluto:", ignoreCase = true) && !isChannel(url)
     fun isChannel(url: String): Boolean = url.startsWith(CHANNEL_PREFIX)
 
+    private var cache: Pair<Long, TtM3uContent>? = null
+
+    /** Senderliste aus dem Zwischenspeicher (für die Sprachsuche), höchstens [maxAgeMs] alt; sonst neu laden. */
+    suspend fun cached(maxAgeMs: Long = 30 * 60_000L): TtM3uContent {
+        cache?.takeIf { System.currentTimeMillis() - it.first < maxAgeMs }?.let { return it.second }
+        return load()
+    }
+
     /** Senderliste mit Programm der nächsten Stunden. */
     suspend fun load(): TtM3uContent = withContext(Dispatchers.IO) {
         val now = Instant.now()
@@ -59,6 +67,7 @@ object TtPluto {
             c.optJSONArray("timelines")?.let { t -> programmes(t).takeIf { it.isNotEmpty() }?.let { epg[url] = it } }
         }
         TtM3uContent(channels.sortedBy { if (it.number > 0) it.number else Int.MAX_VALUE }, emptyList(), epg)
+            .also { cache = System.currentTimeMillis() to it }
     }
 
     /** Stream-Adresse eines Pluto-Senders mit gültiger Sitzung. */

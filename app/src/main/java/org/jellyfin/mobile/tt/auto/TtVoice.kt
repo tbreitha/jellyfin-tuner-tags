@@ -35,6 +35,23 @@ object TtVoice {
     }
 
     /** Vergleichsform: klein, ohne Satzzeichen, Leerzeichen und Qualitätskennungen (HD, SD …). */
+    /** [query] (ohne Leerzeichen) entspricht einer Folge ganzer Wörter im Namen. */
+    private fun wholeWords(name: String, query: String): Boolean {
+        val w = words(name).filter { it !in QUALITY }
+        for (from in w.indices) {
+            val sb = StringBuilder()
+            for (i in from until w.size) {
+                sb.append(w[i])
+                if (sb.length > query.length) break
+                if (sb.length == query.length) {
+                    if (sb.toString() == query) return true
+                    break
+                }
+            }
+        }
+        return false
+    }
+
     fun normalize(text: String): String = words(text).filter { it !in QUALITY }.joinToString("")
 
     /** Suchbegriffe ohne Füllwörter – einmal mit Zahlwörtern als Ziffern („Sat eins“ = „sat1“), einmal wörtlich („RTL zwei“). */
@@ -55,6 +72,8 @@ object TtVoice {
             normalize(c.label) == query -> 98
             name.startsWith(query) -> 80 - (name.length - query.length).coerceAtMost(20)
             query.startsWith(name) && name.length >= 3 -> 70 - (query.length - name.length).coerceAtMost(20)
+            // ganze Wörter im längeren Namen („South Park“ in „Comedy Central South Park“)
+            query.length >= 4 && wholeWords(c.name, query) -> 72
             query.length >= 3 && name.contains(query) -> 55
             name.length >= 3 && query.contains(name) -> 50
             else -> 0

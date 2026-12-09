@@ -305,7 +305,15 @@ class TtBrowser(private val live: TtLiveController) {
             val groups = all.mapNotNull { it.group }.distinct()
             val pluto = TtPluto.isList(list.url)
             page.rows = if (groups.size > 1) {
-                groups.mapIndexed { i, g ->
+                // Pluto TV: ganz oben alle Sender nach Nummer (Kanal +/− schaltet dann durch ganz Pluto)
+                val allRow = if (pluto) {
+                    listOf(Row("Alle Sender", "${all.size} Sender", image = { live.tile(R.drawable.ic_tt_cat_live_tv, Color.rgb(0x37, 0x41, 0x51), Color.rgb(0x11, 0x18, 0x27)) }, browsable = true) {
+                        showM3uChannels("${list.name} · Alle Sender", all)
+                    })
+                } else {
+                    emptyList()
+                }
+                allRow + groups.mapIndexed { i, g ->
                     val inGroup = all.filter { it.group == g }
                     // Pluto TV: jede Kategorie mit eigenem Symbol auf farbiger Kachel
                     val (from, to) = LIST_COLORS[i % LIST_COLORS.size]
