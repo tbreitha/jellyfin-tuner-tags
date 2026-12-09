@@ -38,7 +38,12 @@ data class TtM3uChannel(
 }
 
 /** Inhalt einer M3U-Liste: Sender und EPG-Adressen aus dem Kopf (url-tvg / x-tvg-url). */
-data class TtM3uContent(val channels: List<TtM3uChannel>, val epgUrls: List<String>)
+data class TtM3uContent(
+    val channels: List<TtM3uChannel>,
+    val epgUrls: List<String>,
+    /** Programm, das schon mit der Liste kommt (Pluto TV): Adresse des Senders -> Sendungen. */
+    val epg: Map<String, List<TtProgramme>> = emptyMap(),
+)
 
 /**
  * Tuner-Tags: eigene M3U-Listen speichern, laden und zerlegen.
@@ -72,6 +77,7 @@ object TtM3u {
 
     /** Liste aus dem Netz laden und zerlegen (#EXTINF mit tvg-logo, group-title, Name; darunter die Adresse). */
     suspend fun load(list: TtM3uList): TtM3uContent = withContext(Dispatchers.IO) {
+        if (TtPluto.isList(list.url)) return@withContext TtPluto.load()
         val text = String(download(list.url), Charsets.UTF_8)
         TtM3uContent(parse(text), epgUrls(text))
     }

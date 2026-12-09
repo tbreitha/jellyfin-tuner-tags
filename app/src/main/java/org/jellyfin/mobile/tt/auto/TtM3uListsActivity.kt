@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 class TtM3uListsActivity : AppCompatActivity() {
     private lateinit var empty: TextView
     private var lists: List<TtM3uList> = emptyList()
+    private lateinit var pluto: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +52,16 @@ class TtM3uListsActivity : AppCompatActivity() {
             text = "Neue Liste"
             setOnClickListener { edit(null) }
         }
+        // Pluto TV: eingebaute Liste (kostenlos, mit Werbung) – Sitzung holt die App selbst
+        pluto = Button(this).apply {
+            text = "Pluto TV hinzufügen"
+            setOnClickListener {
+                val entry = TtM3uList(TtPluto.LIST_NAME, TtPluto.LIST_URL)
+                TtM3u.save(this@TtM3uListsActivity, lists + entry)
+                reload()
+                check(entry)
+            }
+        }
         // eigene Titelleiste: neuere Android-Versionen zeichnen bis unter Status- und Titelleiste (Edge-to-Edge),
         // die Listen lagen sonst versteckt dahinter
         val toolbar = androidx.appcompat.widget.Toolbar(this).apply {
@@ -71,6 +82,7 @@ class TtM3uListsActivity : AppCompatActivity() {
             root.apply {
                 addView(empty, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                addView(pluto, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(16), dp(8), dp(16), 0) })
                 addView(add, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(16), dp(8), dp(16), dp(16)) })
             },
         )
@@ -83,6 +95,7 @@ class TtM3uListsActivity : AppCompatActivity() {
         listView = list
         lists = TtM3u.lists(this)
         empty.visibility = if (lists.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        pluto.visibility = if (lists.any { TtPluto.isList(it.url) }) android.view.View.GONE else android.view.View.VISIBLE
         (list?.adapter as? ArrayAdapter<*>)?.notifyDataSetChanged()
     }
 
@@ -127,7 +140,7 @@ class TtM3uListsActivity : AppCompatActivity() {
                 val u = url.text.toString().trim()
                 when {
                     n.isEmpty() -> name.error = "Bitte einen Namen eingeben"
-                    !(u.startsWith("http://", true) || u.startsWith("https://", true)) -> url.error = "Adresse muss mit http:// oder https:// beginnen"
+                    !(u.startsWith("http://", true) || u.startsWith("https://", true) || TtPluto.isList(u)) -> url.error = "Adresse muss mit http:// oder https:// beginnen"
                     else -> {
                         val entry = TtM3uList(n, u)
                         val updated = lists.toMutableList().apply { if (index == null) add(entry) else set(index, entry) }
@@ -148,7 +161,7 @@ class TtM3uListsActivity : AppCompatActivity() {
             val result = runCatching { TtM3u.load(entry) }
             val text = result.fold(
                 onSuccess = {
-                    val epg = if (it.epgUrls.isEmpty()) "ohne EPG-Adresse" else "mit EPG"
+                    val epg = if (it.epgUrls.isEmpty() && it.epg.isEmpty()) "ohne EPG-Adresse" else "mit EPG"
                     if (it.channels.isEmpty()) "„${entry.name}“ gespeichert – aber keine Sender in der Liste gefunden." else "„${entry.name}“ gespeichert: ${it.channels.size} Sender, $epg."
                 },
                 onFailure = { "„${entry.name}“ gespeichert – Liste ließ sich gerade nicht laden (${it.message ?: it.javaClass.simpleName})." },

@@ -148,14 +148,14 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     var onVlcActive: (Boolean) -> Unit = {}
 
     /** M3U-Sender direkt von seiner Adresse abspielen (VLC, Software-Decoding). */
-    fun playDirect(channel: TtM3uChannel) {
+    fun playDirect(channel: TtM3uChannel, url: String = channel.url) {
         stop()
         current = null
         currentItem = null
         direct = channel
         vlc.audioDelayMs = audioOffsetMs
         onVlcActive(true)
-        vlc.play(channel.url)
+        vlc.play(url)
     }
 
     private fun openSession() {

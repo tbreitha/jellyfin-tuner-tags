@@ -349,6 +349,11 @@ class TtLiveController(private val context: Context, private val where: String) 
         scope.launch {
             val content = runCatching { TtM3u.load(list) }.onFailure { Timber.w(it, "M3U %s", list.name) }.getOrNull()
             onLoaded(content?.channels)
+            // Pluto TV: Programm kommt gleich mit der Liste
+            if (content != null && content.epg.isNotEmpty()) {
+                m3uEpg.putAll(content.epg)
+                onEpgLoaded()
+            }
             // EPG im Hintergrund (Adresse aus dem Listenkopf); danach Listen und Infoleiste auffrischen
             if (content != null && content.epgUrls.isNotEmpty()) {
                 val epg = runCatching { TtEpg.load(context, content.epgUrls, content.channels) }.getOrDefault(emptyMap())
@@ -376,7 +381,11 @@ class TtLiveController(private val context: Context, private val where: String) 
     }
 
     /** M3U-Sender direkt abspielen; [channels] = seine Liste (Kanal +/− schaltet darin). */
+    /** Pluto TV: Sitzung wird gerade geholt (neuer Sender verwirft den alten Versuch). */
+    private var plutoJob: kotlinx.coroutines.Job? = null
+
     fun playDirect(channel: TtM3uChannel, channels: List<TtM3uChannel>, listName: String) {
+        plutoJob?.cancel()
         stopped = false
         cancelRetry(channel.url)
         TtFavorites.played(context, channel.asFav(listName))
@@ -397,6 +406,20 @@ class TtLiveController(private val context: Context, private val where: String) 
         val (now, next) = m3uNowNext(channel)
         renderer.showLoading(channel.asItem(now), channel.logo)
         renderer.showInfo(channel.asItem(now), next?.asItem(), channel.logo, listName)
+        if (TtPluto.isChannel(channel.url)) {
+            // Pluto TV: Stream-Adresse erst jetzt mit gültiger Sitzung bauen
+            plutoJob = scope.launch {
+                val url = runCatching { TtPluto.streamUrl(channel.url) }.onFailure { Timber.w(it, "Pluto TV") }.getOrNull()
+                if (stopped || active !== this@TtLiveController) return@launch
+                if (url == null) {
+                    renderer.setMessage("Pluto TV gerade nicht erreichbar")
+                    return@launch
+                }
+                autoPlayer.playDirect(channel, url)
+                onChanged()
+            }
+            return
+        }
         autoPlayer.playDirect(channel)
         onChanged()
     }
@@ -633,6 +656,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     // ---------- Bedienung ----------
 
     fun play(channel: BaseItemDto) {
+        plutoJob?.cancel()
         val t = tv ?: return
         stopped = false
         cancelRetry(channel.id.toString())
@@ -780,6 +804,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Stopp-Knopf: Stream und Ton beenden (beim Server abmelden) und die Übersicht zeigen. */
     fun stopToHome() {
+        plutoJob?.cancel()
         cancelRetry(null)
         if (youtubeActive) {
             youtube.pause()
@@ -885,6 +910,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Film/Folge/Titel abspielen; [queue] = was danach kommt (beginnt mit [item]). */
     fun playMedia(item: BaseItemDto, list: List<BaseItemDto>, startTicks: Long = 0) {
+        plutoJob?.cancel()
         val t = tv ?: return
         stopped = false
         cancelRetry(item.id.toString())
@@ -978,6 +1004,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** YouTube öffnen: Live-TV wird beendet (beim Server abgemeldet), dieselbe Fläche zeigt YouTube. */
     fun openYouTube() {
+        plutoJob?.cancel()
         if (youtubeActive) return
         cancelRetry(null)
         stopped = false
