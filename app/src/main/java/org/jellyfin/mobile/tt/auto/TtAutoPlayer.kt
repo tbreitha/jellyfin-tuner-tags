@@ -24,7 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
-import org.jellyfin.mobile.utils.applyDefaultAudioAttributes
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.client.extensions.hlsSegmentApi
@@ -78,8 +77,55 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     }.setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
     val player: ExoPlayer = ExoPlayer.Builder(context, renderersFactory).build().apply {
-        applyDefaultAudioAttributes(C.AUDIO_CONTENT_TYPE_MOVIE)
+        // Audiofokus selbst verwalten (wie bei VLC): Android 16+ lehnt Fokus-Anfragen der Projektions-App teils ab
+        // („AudioHardening … ignored“) – ExoPlayer hielt dann an und das Bild blieb stehen
+        setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+            false,
+        )
         playWhenReady = true
+    }
+
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+    private var focus: android.media.AudioFocusRequest? = null
+
+    /** Anderer Ton hat den Fokus genommen (Telefon, Sprachassistent) – danach weiterspielen. */
+    private var pausedByFocus = false
+
+    private fun requestFocus() {
+        if (focus != null) return
+        val request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener { change ->
+                when (change) {
+                    android.media.AudioManager.AUDIOFOCUS_LOSS, android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                        if (player.playWhenReady) pausedByFocus = true
+                        player.pause()
+                    }
+                    android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> player.volume = DUCK_VOLUME
+                    android.media.AudioManager.AUDIOFOCUS_GAIN -> {
+                        player.volume = 1f
+                        if (pausedByFocus) player.play()
+                        pausedByFocus = false
+                    }
+                }
+            }
+            .build()
+        focus = request
+        // Antwort egal: auch ohne zugeteilten Fokus abspielen (die Anfrage wird sonst nur protokolliert)
+        val result = audio?.requestAudioFocus(request)
+        if (result != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Timber.i("Audiofokus nicht zugeteilt (%s) – spiele trotzdem", result)
+    }
+
+    private fun abandonFocus() {
+        focus?.let { audio?.abandonAudioFocusRequest(it) }
+        focus = null
+        pausedByFocus = false
     }
 
     /** Lenkradtasten bzw. „nächster/vorheriger Titel“: +1 / -1. */
@@ -274,6 +320,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         player.setMediaSource(mediaSourceFactory.createMediaSource(mediaItem))
         // wie der Player der App: Server kennt die Startstelle, der Player springt hin (HLS-Liste umfasst den ganzen Film)
         if (startTicks > 0) player.seekTo(startTicks / 10_000)
+        requestFocus()
         player.prepare()
         player.play()
         reportStart(src, canSeek = true, positionTicks = startTicks)
@@ -391,6 +438,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         val item = MediaItem.Builder().setMediaId(channel.id.toString()).setUri(url).setMimeType(mime).setMediaMetadata(metadata).build()
         openSession()
         player.setMediaSource(mediaSourceFactory.createMediaSource(item))
+        requestFocus()
         player.prepare()
         player.play()
         reportStart(src, canSeek = false, positionTicks = null)
@@ -469,6 +517,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         val position = if (currentItem != null) positionMs * 10_000 else null
         player.stop()
         player.clearMediaItems()
+        abandonFocus()
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
                 api.playStateApi.reportPlaybackStopped(
@@ -505,5 +554,6 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     private companion object {
         const val PROGRESS_MS = 10_000L
         const val STALL_MS = 20_000L
+        const val DUCK_VOLUME = 0.3f
     }
 }
