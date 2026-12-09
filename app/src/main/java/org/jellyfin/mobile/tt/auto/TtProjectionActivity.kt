@@ -332,12 +332,18 @@ class TtProjectionActivity : CarActivity() {
         // kleiner Abstand oben (der graue Balken von Android Auto ist durch den Vollbild-Modus weg)
         live.browser.setMargins(0, dp(SAFE_TOP_DP), 0, 0)
 
-        // YouTube: kleine Leiste am linken Rand (die Seite selbst wird direkt per Touch bedient)
+        // YouTube: Leiste am linken Rand mit großen runden Knöpfen wie bei Live-TV (die Seite selbst wird direkt per Touch bedient)
         ytBar = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            val size = dp(48)
+            val size = dp(76)
             fun add(v: View) = addView(v, LinearLayout.LayoutParams(size, size).apply { setMargins(0, dp(5), 0, dp(5)) })
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(48).toFloat()
+                setColor(Color.argb(0xD9, 0x0B, 0x12, 0x20))
+                setStroke(dp(2), Color.rgb(0xFB, 0x92, 0x3C))
+            }
             add(button(R.drawable.ic_tt_tv, "Live-TV") { live.closeYouTube() })
             add(button(R.drawable.ic_tt_search, "Suche") { openSearch(library = false) })
             add(button(R.drawable.ic_tt_back, "Zurück") { if (!live.youtube.back()) live.youtube.home() })
@@ -363,7 +369,7 @@ class TtProjectionActivity : CarActivity() {
             addView(button(R.drawable.ic_tt_search, "Suchen") { submitSearch() }, LinearLayout.LayoutParams(dp(44), dp(44)))
             visibility = View.GONE
         }
-        root.addView(searchBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(70), dp(SAFE_TOP_DP), dp(16), 0) })
+        root.addView(searchBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { setMargins(dp(112), dp(SAFE_TOP_DP), dp(16), 0) })
         updateMode()
         return root
     }
