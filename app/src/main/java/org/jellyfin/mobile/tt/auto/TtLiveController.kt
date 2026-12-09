@@ -404,6 +404,26 @@ class TtLiveController(private val context: Context, private val where: String) 
     }
 
     /** M3U-Sender direkt abspielen; [channels] = seine Liste (Kanal +/− schaltet darin). */
+    /** Pluto TV: Programm alle 2 Stunden nachladen, solange ein Pluto-Sender läuft (es reicht je 3 Stunden). */
+    private var plutoEpgJob: kotlinx.coroutines.Job? = null
+
+    private fun plutoPlaying() = !stopped && autoPlayer.direct?.url?.let(TtPluto::isChannel) == true
+
+    private fun keepPlutoEpgFresh() {
+        if (plutoEpgJob?.isActive == true) return
+        plutoEpgJob = scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(PLUTO_EPG_REFRESH_MS)
+                if (!plutoPlaying()) break
+                val epg = runCatching { TtPluto.load().epg }.onFailure { Timber.w(it, "Pluto TV Programm") }.getOrNull()
+                if (!epg.isNullOrEmpty() && plutoPlaying()) {
+                    m3uEpg.putAll(epg)
+                    onEpgLoaded()
+                }
+            }
+        }
+    }
+
     /** Pluto TV: Sitzung wird gerade geholt (neuer Sender verwirft den alten Versuch). */
     private var plutoJob: kotlinx.coroutines.Job? = null
 
@@ -440,6 +460,7 @@ class TtLiveController(private val context: Context, private val where: String) 
                 }
                 autoPlayer.playDirect(channel, url)
                 onChanged()
+                keepPlutoEpgFresh()
             }
             return
         }
@@ -1141,6 +1162,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         private const val MAX_RETRIES = 6
         private const val QUICK_CHECK_MS = 4_000L
         private const val SERVER_RETRY_MS = 15_000L
+        private const val PLUTO_EPG_REFRESH_MS = 2 * 60 * 60_000L
         private val RETRY_DELAYS = longArrayOf(1_500, 3_000, 5_000, 8_000, 12_000, 20_000)
         private const val STABLE_MS = 30_000L
     }
