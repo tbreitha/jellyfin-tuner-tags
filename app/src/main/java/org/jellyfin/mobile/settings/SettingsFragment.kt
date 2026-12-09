@@ -216,7 +216,8 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         }
         pref(PREF_TT_UPDATE) {
             title = "Nach Updates suchen"
-            summary = "Installiert: ${org.jellyfin.mobile.BuildConfig.VERSION_NAME}. Neue Versionen werden direkt an KingInstaller übergeben."
+            summary = "Installiert: ${org.jellyfin.mobile.BuildConfig.VERSION_NAME}. " +
+                if (TtInstall.kingInstallerAvailable(requireContext())) "Neue Versionen werden direkt an KingInstaller übergeben." else "Neue Versionen werden normal installiert."
             onClick {
                 android.widget.Toast.makeText(requireContext(), "Suche nach Updates …", android.widget.Toast.LENGTH_SHORT).show()
                 viewLifecycleOwner.lifecycleScope.launch { TtInstall.manualCheck(requireActivity()) }

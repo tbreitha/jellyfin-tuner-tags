@@ -40,6 +40,13 @@ object TtInstall {
     private const val KEY_LAST_CHECK = "update_last_check"
     private const val KEY_SKIPPED = "update_skipped"
     private const val KEY_WARNED = "install_warned_version"
+
+    /**
+     * Ist KingInstaller auf diesem Gerät? Dann Hinweise und Updates über KingInstaller (für Android Auto nötig);
+     * sonst (z. B. Tablet ohne Android Auto) keine Warnung und Updates mit dem normalen Installer von Android.
+     */
+    fun kingInstallerAvailable(context: Context): Boolean =
+        runCatching { context.packageManager.getApplicationInfo(KING_INSTALLER, 0).enabled }.getOrDefault(false)
     private const val CHECK_EVERY_MS = 12 * 60 * 60 * 1000L
     private const val TIMEOUT_MS = 20_000
     private val AA_TAG = Regex("-aa\\.(\\d+)$")
@@ -59,7 +66,10 @@ object TtInstall {
     }
 
     /** Text für die Einstellungen. */
-    fun sourceText(context: Context): String = when (source(context)) {
+    fun sourceText(context: Context): String = if (!kingInstallerAvailable(context)) {
+        "KingInstaller ist auf diesem Gerät nicht installiert – Updates werden normal installiert. Für Android Auto per Kabel " +
+            "oder Funkadapter wird KingInstaller gebraucht (tippen für die Anleitung)."
+    } else when (source(context)) {
         Source.KING_INSTALLER -> "✓ Richtig installiert (Play Store als Quelle eingetragen) – die App erscheint im Auto per Kabel, " +
             "mit jedem Funkadapter und mit AAWireless."
         Source.NORMAL, Source.ADB -> "⚠ Normal installiert – im Auto erscheint die App nur mit AAWireless im Entwicklermodus, " +
@@ -75,6 +85,8 @@ object TtInstall {
     fun warnIfWrongSource(activity: Activity) {
         val src = source(activity)
         if (src != Source.NORMAL && src != Source.ADB) return
+        // ohne KingInstaller (z. B. Tablet ohne Android Auto): keine Warnung
+        if (!kingInstallerAvailable(activity)) return
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_WARNED, null) == BuildConfig.VERSION_NAME) return
         prefs.edit().putString(KEY_WARNED, BuildConfig.VERSION_NAME).apply()
@@ -156,14 +168,19 @@ object TtInstall {
 
     private fun offer(activity: Activity, release: Release, allowSkip: Boolean) {
         val notes = release.notes.replace(Regex("[*`#>]"), "").trim().take(1500)
+        val king = kingInstallerAvailable(activity)
         AlertDialog.Builder(activity)
             .setTitle("Neue Version: ${release.name}")
             .setMessage(
                 "Installiert: ${BuildConfig.VERSION_NAME}\n\n$notes\n\n" +
-                    "Die APK wird heruntergeladen und an KingInstaller übergeben – nur so bleibt die App im Auto bei jeder " +
-                    "Verbindung sichtbar. Shizuku-Next muss dafür laufen.",
+                    if (king) {
+                        "Die APK wird heruntergeladen und an KingInstaller übergeben – nur so bleibt die App im Auto bei jeder " +
+                            "Verbindung sichtbar. Shizuku-Next muss dafür laufen."
+                    } else {
+                        "Die APK wird heruntergeladen und mit dem normalen Installer von Android installiert."
+                    },
             )
-            .setPositiveButton("Mit KingInstaller installieren") { _, _ -> download(activity, release) }
+            .setPositiveButton(if (king) "Mit KingInstaller installieren" else "Installieren") { _, _ -> download(activity, release) }
             .apply { if (allowSkip) setNeutralButton("Diese Version überspringen") { _, _ -> skip(activity, release) } }
             .setNegativeButton("Später", null)
             .show()
@@ -219,6 +236,15 @@ object TtInstall {
     fun installWithKingInstaller(activity: Activity, file: File) {
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.tt-files", file)
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, APK_MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // ohne KingInstaller: ganz normal mit dem Paketinstaller von Android installieren
+        if (!kingInstallerAvailable(activity)) {
+            try {
+                activity.startActivity(Intent(intent).setPackage(systemInstaller(activity, intent)))
+                return
+            } catch (e: ActivityNotFoundException) {
+                Timber.w(e, "Paketinstaller")
+            }
+        }
         val king = activity.packageManager.queryIntentActivities(intent, 0)
             .firstOrNull { it.activityInfo.packageName == KING_INSTALLER || it.activityInfo.packageName.contains("kinginstaller", ignoreCase = true) }
         if (king != null) {
@@ -251,6 +277,12 @@ object TtInstall {
             .setNegativeButton("Abbrechen", null)
             .show()
     }
+
+    /** Paketinstaller von Android (nicht KingInstaller), der die APK öffnen kann; null = Auswahl dem System überlassen. */
+    private fun systemInstaller(activity: Activity, intent: Intent): String? =
+        activity.packageManager.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.packageName }
+            .firstOrNull { !it.contains("kinginstaller", ignoreCase = true) && it.contains("packageinstaller") }
 
     private fun open(address: String): java.io.InputStream {
         var url = URL(address)
