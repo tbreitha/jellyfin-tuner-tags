@@ -34,6 +34,28 @@ class TtBrowser(private val live: TtLiveController) {
         const val MAX_TILE_DP = 190
         const val TILE_ICON_SCALE = 0.82f
 
+        /** Stichworte im Kategorienamen -> Symbol (erste passende Zeile gewinnt). */
+        private val CATEGORY_ICONS = listOf(
+            listOf("weihnacht", "christmas", "xmas") to R.drawable.ic_tt_cat_park,
+            listOf("sport", "fußball", "fussball", "darts", "poker") to R.drawable.ic_tt_cat_sports_soccer,
+            listOf("crime", "krimi", "polizei") to R.drawable.ic_tt_cat_local_police,
+            listOf("horror", "grusel", "mystery") to R.drawable.ic_tt_cat_skull,
+            listOf("south park", "comedy", "sitcom", "lach") to R.drawable.ic_tt_cat_theater_comedy,
+            listOf("sci-fi", "scifi", "science", "fantasy", "weltall") to R.drawable.ic_tt_cat_rocket_launch,
+            listOf("kids", "kinder", "familie", "family") to R.drawable.ic_tt_cat_child_care,
+            listOf("nachricht", "news") to R.drawable.ic_tt_cat_newspaper,
+            listOf("doku", "wissen", "natur") to R.drawable.ic_tt_cat_public,
+            listOf("western") to R.drawable.ic_tt_cat_landscape,
+            listOf("action", "thriller") to R.drawable.ic_tt_cat_bolt,
+            listOf("reality", "show") to R.drawable.ic_tt_cat_videocam,
+            listOf("sinnlich", "romant", "liebe", "love") to R.drawable.ic_tt_cat_favorite,
+            listOf("musik", "music") to R.drawable.ic_tt_cat_music_note,
+            listOf("koch", "food", "essen", "küche") to R.drawable.ic_tt_cat_restaurant,
+            listOf("tier", "animal", "pets") to R.drawable.ic_tt_cat_pets,
+            listOf("quiz", "game", "spiel", "casino") to R.drawable.ic_tt_cat_casino,
+            listOf("film", "movie", "kino") to R.drawable.ic_tt_cat_movie,
+        )
+
         // Farbverläufe der TV-Listen (je Liste eine andere Farbe)
         val LIST_COLORS = listOf(
             Color.rgb(0x2D, 0xD4, 0xBF) to Color.rgb(0x04, 0x78, 0x57),
@@ -235,6 +257,12 @@ class TtBrowser(private val live: TtLiveController) {
         showM3u(live.m3uLists().firstOrNull { TtPluto.isList(it.url) } ?: TtM3uList(TtPluto.LIST_NAME, TtPluto.LIST_URL))
     }
 
+    /** Symbol für eine Pluto-Kategorie nach Stichworten im Namen (sonst Fernseher). */
+    private fun categoryIcon(name: String): Int {
+        val n = name.lowercase()
+        return CATEGORY_ICONS.firstOrNull { (words, _) -> words.any { it in n } }?.second ?: R.drawable.ic_tt_cat_live_tv
+    }
+
     private fun tileM3u() = live.tile(R.drawable.ic_tt_m3u, Color.rgb(0x2D, 0xD4, 0xBF), Color.rgb(0x04, 0x78, 0x57))
 
     /** „20:15–21:45  Titel · noch 37 Min.“ aus dem EPG (sobald geladen). */
@@ -275,10 +303,14 @@ class TtBrowser(private val live: TtLiveController) {
             page.failed = channels == null
             val all = channels.orEmpty()
             val groups = all.mapNotNull { it.group }.distinct()
+            val pluto = TtPluto.isList(list.url)
             page.rows = if (groups.size > 1) {
-                groups.map { g ->
+                groups.mapIndexed { i, g ->
                     val inGroup = all.filter { it.group == g }
-                    Row(g, "${inGroup.size} Sender", hasImage = false, browsable = true) { showM3uChannels("${list.name} · $g", inGroup) }
+                    // Pluto TV: jede Kategorie mit eigenem Symbol auf farbiger Kachel
+                    val (from, to) = LIST_COLORS[i % LIST_COLORS.size]
+                    val icon = categoryIcon(g)
+                    Row(g, "${inGroup.size} Sender", image = { if (pluto) live.tile(icon, from, to) else null }, hasImage = pluto, browsable = true) { showM3uChannels("${list.name} · $g", inGroup) }
                 } + all.filter { it.group == null }.let { rest ->
                     if (rest.isEmpty()) emptyList() else listOf(Row("Ohne Gruppe", "${rest.size} Sender", hasImage = false, browsable = true) { showM3uChannels(list.name, rest) })
                 }
