@@ -300,6 +300,10 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** Sender der zuletzt geöffneten M3U-Liste (für Kanal +/−). */
     private var m3uChannels: List<TtM3uChannel> = emptyList()
     private var m3uName = ""
+
+    /** Läuft gerade ein M3U-Sender: Name seiner Liste, die Liste und der Sender (für die Listen-Taste). */
+    val playingM3u: Triple<String, List<TtM3uChannel>, TtM3uChannel>?
+        get() = autoPlayer.direct?.takeIf { !stopped && m3uChannels.isNotEmpty() }?.let { Triple(m3uName, m3uChannels, it) }
     private var takenOverDirect: TtM3uChannel? = null
 
     /** Senderlogos der M3U-Listen (Adresse des Senders -> Bild). */

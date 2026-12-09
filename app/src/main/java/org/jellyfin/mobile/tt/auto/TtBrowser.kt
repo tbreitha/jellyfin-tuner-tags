@@ -32,6 +32,7 @@ class TtBrowser(private val live: TtLiveController) {
         const val FAV_ROW = "laufender Sender"
         const val M3U_TITLE = "TV-Listen (M3U)"
         const val MAX_TILE_DP = 190
+        const val TILE_ICON_SCALE = 0.82f
 
         // Farbverläufe der TV-Listen (je Liste eine andere Farbe)
         val LIST_COLORS = listOf(
@@ -96,10 +97,12 @@ class TtBrowser(private val live: TtLiveController) {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen | YouTube, Mediathek; ohne Jellyfin-Server nur TV-Listen, zuletzt gesehen (M3U), YouTube
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen | Pluto TV, YouTube, Mediathek; ohne Jellyfin-Server nur TV-Listen,
+            // zuletzt gesehen (M3U), Pluto TV, YouTube
             Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
             live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
+            Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showPluto() },
             Row("YouTube", image = { tileYouTube() }) {
                 close()
                 live.openYouTube()
@@ -113,6 +116,14 @@ class TtBrowser(private val live: TtLiveController) {
     fun showChannels() {
         // aus der Übersicht geöffnet: „zurück“ führt wieder dorthin
         if (stack.lastOrNull()?.kind != Kind.HOME) stack.clear()
+        // läuft ein Sender aus einer TV-Liste (M3U, Pluto TV): dessen Liste zeigen, nicht die Jellyfin-Sender
+        live.playingM3u?.let { (name, channels, current) ->
+            showM3uChannels(name, channels)
+            val page = stack.last()
+            page.selection = channels.indexOfFirst { it.url == current.url }.coerceAtLeast(0) + ((page.rows?.size ?: 0) - channels.size).coerceAtLeast(0)
+            refresh(scroll = true)
+            return
+        }
         push(Page(live.tv?.selectedList?.ifBlank { null } ?: "Alle Sender", Kind.CHANNELS))
         val page = stack.last()
         live.loadChannels { list ->
@@ -217,6 +228,13 @@ class TtBrowser(private val live: TtLiveController) {
     private fun tileTv() = live.tile(R.drawable.ic_tt_tv, Color.rgb(0xFB, 0x92, 0x3C), Color.rgb(0xC2, 0x41, 0x0C))
     private fun tileLibrary() = live.tile(R.drawable.ic_tt_library, Color.rgb(0xAA, 0x5C, 0xC3), Color.rgb(0x00, 0xA4, 0xDC))
     private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
+    private fun tilePluto() = live.tile(R.drawable.ic_tt_pluto, Color.rgb(0x47, 0x55, 0x69), Color.rgb(0x0F, 0x17, 0x2A))
+
+    /** Pluto TV direkt aus der Übersicht – gespeicherte Liste (Name wie am Handy) oder die eingebaute. */
+    private fun showPluto() {
+        showM3u(live.m3uLists().firstOrNull { TtPluto.isList(it.url) } ?: TtM3uList(TtPluto.LIST_NAME, TtPluto.LIST_URL))
+    }
+
     private fun tileM3u() = live.tile(R.drawable.ic_tt_m3u, Color.rgb(0x2D, 0xD4, 0xBF), Color.rgb(0x04, 0x78, 0x57))
 
     /** „20:15–21:45  Titel · noch 37 Min.“ aus dem EPG (sobald geladen). */
@@ -281,7 +299,8 @@ class TtBrowser(private val live: TtLiveController) {
         val withLogo = channels.any { it.logo != null }
         live.loadM3uLogos(channels) { refresh() }
         return channels.map { c ->
-            Row(c.name, subtitleOf = { m3uSubtitle(c) }, image = { live.m3uLogos[c.url] }, hasImage = withLogo) {
+            val playing = live.playingM3u?.third?.url == c.url
+            Row(if (playing) "▶ ${c.name}" else c.name, subtitleOf = { m3uSubtitle(c) }, image = { live.m3uLogos[c.url] }, hasImage = withLogo) {
                 live.playDirect(c, channels, listName)
                 close()
             }
@@ -505,6 +524,9 @@ class TtBrowser(private val live: TtLiveController) {
                     ImageView(context).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         setImageBitmap(r.image())
+                        // Symbol etwas kleiner als die Zelle (Trefffläche bleibt die ganze Zelle)
+                        scaleX = TILE_ICON_SCALE
+                        scaleY = TILE_ICON_SCALE
                     },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
                 )
