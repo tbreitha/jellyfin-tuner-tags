@@ -52,6 +52,7 @@ enum class MainToolbarActiveButton {
 	Search,
 	LiveTv,
 	Multiview,
+	Pluto,
 
 	None,
 }

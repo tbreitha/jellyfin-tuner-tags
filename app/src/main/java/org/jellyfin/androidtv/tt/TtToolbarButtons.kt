@@ -2,6 +2,15 @@ package org.jellyfin.androidtv.tt
 
 import android.app.AlertDialog
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,7 +18,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.base.Text
 import org.jellyfin.androidtv.ui.base.button.Button
@@ -22,8 +35,8 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.koin.compose.koinInject
 
 /**
- * Knöpfe der Tuner-Tags-Variante in der oberen Leiste: Live TV (Guide), Multiview und Senderliste.
- * Multiview und Senderliste nur, wenn es mehr als eine Senderliste gibt.
+ * Knöpfe der Tuner-Tags-Variante in der oberen Leiste: Live TV (Guide), Multiview und Pluto TV.
+ * Multiview nur, wenn es mehr als eine Senderliste gibt; Pluto TV immer.
  */
 @Composable
 fun TtToolbarButtons(
@@ -55,6 +68,20 @@ fun TtToolbarButtons(
 			colors = if (activeButton == MainToolbarActiveButton.Multiview) activeButtonColors else ButtonDefaults.colors(),
 			content = { Text(stringResource(R.string.tt_multiview)) },
 		)
-
 	}
+
+	// Pluto TV (direkt von Pluto, ohne Jellyfin-Server) – immer da; kleines Original-Logo auf Pluto-Gelb
+	Button(
+		onClick = { if (activeButton != MainToolbarActiveButton.Pluto) navigationRepository.navigate(Destinations.pluto) },
+		colors = if (activeButton == MainToolbarActiveButton.Pluto) activeButtonColors else ButtonDefaults.colors(),
+		content = {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Box(Modifier.background(PlutoGelb, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp)) {
+					Image(painterResource(R.drawable.ic_tt_pluto_logo), null, modifier = Modifier.height(14.dp).width(18.dp))
+				}
+				Spacer(Modifier.width(8.dp))
+				Text(stringResource(R.string.tt_pluto))
+			}
+		},
+	)
 }

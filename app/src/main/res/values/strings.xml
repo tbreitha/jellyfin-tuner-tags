@@ -749,4 +749,15 @@
     <string name="tt_timeshift_behind">−%1$s behind live</string>
     <string name="tt_timeshift_paused">Paused</string>
     <string name="tt_timeshift_hint">◀ −10 s · ▶ +10 s · OK pause/play · Back = live</string>
+    <string name="tt_pluto">Pluto TV</string>
+    <string name="tt_pluto_loading">Loading Pluto TV …</string>
+    <string name="tt_pluto_error">Pluto TV could not be loaded</string>
+    <string name="tt_pluto_retry">Retry</string>
+    <string name="tt_pluto_channel_count">%1$d channels</string>
+    <string name="tt_pluto_remaining_min">%1$d min left</string>
+    <string name="tt_pluto_remaining_hours">%1$d:%2$02d h left</string>
+    <string name="tt_pluto_next">From %1$s  %2$s</string>
+    <string name="tt_pluto_no_programme">No programme information</string>
+    <string name="tt_pluto_list_hint">OK play · ◀ ▶ categories / channels · Back exit</string>
+    <string name="tt_pluto_player_hint">▲ ▼ switch channel · OK info · Back channel list</string>
 </resources>
