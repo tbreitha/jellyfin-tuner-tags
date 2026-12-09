@@ -2,11 +2,14 @@ package org.jellyfin.mobile.ui.screens.connect
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
@@ -17,7 +20,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.jellyfin.mobile.MainViewModel
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.events.ActivityEvent
@@ -65,11 +70,19 @@ fun LogoHeader() {
     CenterRow(
         modifier = Modifier.padding(vertical = 25.dp),
     ) {
+        // Moviefy: Logo-Kachel und Schriftzug (statt des Jellyfin-Logos – die App ist nicht die offizielle Jellyfin-App)
         Image(
             painter = painterResource(R.drawable.app_logo),
             modifier = Modifier
-                .height(72.dp),
+                .size(64.dp),
             contentDescription = null,
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = stringResource(R.string.app_name),
+            fontSize = 40.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colors.onBackground,
         )
     }
 }
