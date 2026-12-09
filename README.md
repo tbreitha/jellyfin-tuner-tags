@@ -45,6 +45,13 @@
 
 > **Moviefy – früher Jellyfin AA (Zweig `android-aa`):** Damit „Moviefy“ und „Moviefy Vollbild“ in Android Auto auch per Kabel oder mit beliebigen Wireless-Adaptern erscheinen, muss die APK mit KingInstaller (über Shizuku-Next) installiert werden – Anleitung: [ANDROID-AUTO.md](ANDROID-AUTO.md).
 
+<p align="center">
+<img alt="Moviefy in Android Auto – Übersicht" src="https://raw.githubusercontent.com/tbreitha/jellyfin-tuner-tags/tuner-tags/docs/screenshots/moviefy-auto-uebersicht.png" width="49%"/>
+<img alt="Moviefy in Android Auto – Pluto TV" src="https://raw.githubusercontent.com/tbreitha/jellyfin-tuner-tags/tuner-tags/docs/screenshots/moviefy-auto-pluto-sender.png" width="49%"/>
+</p>
+
+Weitere Screenshots: [Übersicht der Tuner-Tags-Apps](https://github.com/tbreitha/jellyfin-tuner-tags#handy--und-android-auto-app-moviefy).
+
 Jellyfin Mobile is an Android app that connects to Jellyfin instances and integrates with the [official web client](https://github.com/jellyfin/jellyfin-web).
 We welcome all contributions and pull requests! If you have a larger feature in mind please open an issue so we can discuss the implementation before you start.
 Even though the client is only a web wrapper there are still lots of improvements and bug fixes that can be accomplished with Android and Kotlin knowledge.
