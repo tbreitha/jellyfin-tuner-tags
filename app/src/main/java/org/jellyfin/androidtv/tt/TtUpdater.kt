@@ -59,7 +59,7 @@ data class TtUpdate(
 /**
  * Update-Suche für Jellyfin TT über die öffentlichen GitHub-Releases von tbreitha/jellyfin-tuner-tags.
  *
- * Die TV-APK heißt `jellyfin-tt-tv_<version>-tt.<n>.apk` und liegt entweder in einem eigenen Release (Tag endet auf
+ * Die TV-APK heißt `Watchify-ATV_<version>-tt.<n>.apk` (früher `jellyfin-tt-tv_<version>-tt.<n>.apk`) und liegt entweder in einem eigenen Release (Tag endet auf
  * `-tt.<n>`) oder zusammen mit dem Server in einem Tuner-Tags-Release. Maßgeblich ist <n> aus dem Namen der APK
  * (bzw. dem Tag); ist es größer als das der installierten Version, wird ein Dialog angeboten. Debug-Builds und
  * Versionen ohne `-tt.`-Endung suchen nicht.
@@ -70,7 +70,8 @@ object TtUpdater {
 	private const val KEY_LAST_CHECK = "last_check"
 	private const val INTERVAL_MS = 12 * 60 * 60 * 1000L
 
-	private val apkPattern = Regex("""^jellyfin-tt-tv_(.+-tt\.(\d+))\.apk$""")
+	// seit tt.29 „Watchify-ATV_…apk“; der alte Name bleibt erkannt (Releases tragen für ältere Versionen beide)
+	private val apkPattern = Regex("""^(?:Watchify-ATV_|jellyfin-tt-tv_)(.+-tt\.(\d+))\.apk$""")
 	private val tagPattern = Regex("""-tt\.(\d+)$""")
 	private val versionPattern = Regex("""-tt\.(\d+)$""")
 

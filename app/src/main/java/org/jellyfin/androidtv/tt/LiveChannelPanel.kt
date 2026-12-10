@@ -65,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.ui.base.Text
@@ -180,6 +181,22 @@ class LiveChannelPanel(
 
 	init {
 		parent.addView(view)
+		// Programm im Hintergrund aktuell halten: kurz nach dem Ende der ersten laufenden Sendung (spätestens alle
+		// 5 Minuten) neu laden – beim Öffnen der Liste stimmt der EPG dann schon, ohne Wartezeit
+		scope.launch {
+			while (isActive) {
+				delay(data.msUntilNextChange())
+				// nur solange die Wiedergabe sichtbar ist und die Liste schon einmal geladen wurde (Live-TV)
+				if (data.channels != null && view.windowVisibility == android.view.View.VISIBLE) refresh()
+			}
+		}
+	}
+
+	/** Sofort neu laden (ohne die 60-s-Sperre von [preload]); läuft schon ein Laden, bleibt es dabei. */
+	private fun refresh() {
+		if (loadJob?.isActive == true) return
+		loadedAt = System.currentTimeMillis()
+		loadJob = scope.launch { data.load(); loadedAt = System.currentTimeMillis() }
 	}
 
 	/** Senderliste (mit laufender und nächster Sendung) im Hintergrund laden; höchstens alle 60 s neu. */
@@ -231,7 +248,8 @@ class LiveChannelPanel(
 		current = currentChannel
 		openCount++
 		visible = true
-		preload()
+		// ist eine angezeigte Sendung schon vorbei: gleich neu laden (sonst wie gehabt höchstens alle 60 s)
+		if (data.isStale()) refresh() else preload()
 	}
 
 	/** Nachbarsender in der gewählten Liste (step +1 = nächster, -1 = vorheriger, am Ende wird umgebrochen). */
@@ -281,6 +299,20 @@ private class PanelData {
 	var tag by mutableStateOf("")
 	var channels by mutableStateOf<List<BaseItemDto>?>(null)
 	var next by mutableStateOf<Map<UUID, Naechste>>(emptyMap())
+
+	/** Läuft bei einem Sender der Liste eine Sendung, die schon zu Ende ist? */
+	fun isStale(): Boolean {
+		val now = LocalDateTime.now()
+		return channels?.any { it.currentProgram?.endDate?.isBefore(now) == true } == true
+	}
+
+	/** Wartezeit bis kurz nach dem Ende der ersten laufenden Sendung – mindestens 60 s, höchstens 5 Minuten. */
+	fun msUntilNextChange(): Long {
+		val now = LocalDateTime.now()
+		val end = channels?.mapNotNull { it.currentProgram?.endDate }?.filter { it.isAfter(now) }?.minOrNull()
+		val ms = end?.let { java.time.Duration.between(now, it).toMillis() + 5_000 } ?: 5 * 60_000L
+		return ms.coerceIn(60_000L, 5 * 60_000L)
+	}
 
 	fun byNumber(number: String): BaseItemDto? {
 		val n = number.trimStart('0').ifEmpty { "0" }

@@ -719,7 +719,7 @@
     <string name="tt_live_remaining_min">noch %1$d Min.</string>
     <string name="tt_live_remaining_hour_min">noch %1$d Std. %2$d Min.</string>
 	<string name="tt_live_panel_next">Danach</string>
-    <string name="tt_touch_title">Moviefy ATV</string>
+    <string name="tt_touch_title">Watchify ATV</string>
     <string name="tt_touch_server_hint">Adresse deines Jellyfin-Tuner-Tags-Servers, z. B. http://192.168.1.10:8096 oder https://jellyfin.example.com</string>
     <string name="tt_touch_connect">Verbinden</string>
     <string name="tt_touch_error">%1$s ist nicht erreichbar (%2$s). Bitte die Adresse prüfen.</string>
@@ -727,7 +727,7 @@
     <string name="tt_update_check_caption">Installiert: %1$s</string>
     <string name="tt_update_not_tt">Keine Jellyfin-TT-Release-Version – Update-Suche nicht möglich</string>
     <string name="tt_update_searching">Suche nach Updates …</string>
-    <string name="tt_update_current">Moviefy ATV ist aktuell (%1$s)</string>
+    <string name="tt_update_current">Watchify ATV ist aktuell (%1$s)</string>
     <string name="tt_update_error">Update fehlgeschlagen: %1$s</string>
     <string name="tt_update_title">Update verfügbar: %1$s</string>
     <string name="tt_update_versions">Installiert: %1$s → neu: %2$s</string>
@@ -735,7 +735,7 @@
     <string name="tt_update_later">Später</string>
     <string name="tt_update_downloading">Wird heruntergeladen … %1$d %%</string>
     <string name="tt_update_checksum">Prüfsumme stimmt nicht</string>
-    <string name="tt_update_allow_unknown">Bitte „Unbekannte Apps installieren“ für Moviefy ATV erlauben und dann zurückkehren</string>
+    <string name="tt_update_allow_unknown">Bitte „Unbekannte Apps installieren“ für Watchify ATV erlauben und dann zurückkehren</string>
     <string name="tt_live_detail_hint_actions">◀▶ Knopf · OK ausführen · ▲▼ blättern · Zurück schließen</string>
     <string name="tt_detail_switch">Umschalten</string>
     <string name="tt_detail_remind">Erinnern</string>
