@@ -225,9 +225,13 @@ object TtRtl : TtFastSource {
     }
 
     /** Hauptmenü der Webseite (Rubriken). */
-    internal suspend fun navigation(): JSONObject {
+    /** Hauptmenü der Webseite (Rubriken) – kommt als Liste von Gruppen. */
+    internal suspend fun navigation(): Any {
         val jwt = bedrockToken()
-        return withContext(Dispatchers.IO) { JSONObject(get("$LAYOUT/navigation/desktop", mapOf("Authorization" to "Bearer $jwt"))) }
+        return withContext(Dispatchers.IO) {
+            val text = get("$LAYOUT/navigation/desktop", mapOf("Authorization" to "Bearer $jwt")).trim()
+            if (text.startsWith("[")) JSONArray(text) else JSONObject(text)
+        }
     }
 
     internal fun imageUrl(id: String) = IMAGE.format(id)

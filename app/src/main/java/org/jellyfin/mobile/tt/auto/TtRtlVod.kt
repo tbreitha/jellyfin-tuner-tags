@@ -21,6 +21,12 @@ object TtRtlVod : TtVodSource {
     private const val MAX_ITEM_CALLS = 10
     private const val ITEMS_PER_CALL = 5
 
+    /** Rubriken der Webseite (Stand Dezember 2026), falls das Menü nicht auswertbar ist. */
+    private val FALLBACK = listOf(
+        "Action" to "150", "Anime" to "165", "Komödie" to "24", "Romantik" to "104", "Reality" to "1", "Krimi & Thriller" to "144",
+        "Familie" to "197", "News" to "224", "Dokus & Reportagen" to "221", "True Crime" to "33", "Sport" to "6",
+    )
+
     /** Film/Folge -> clip_… */
     private val clips = ConcurrentHashMap<UUID, String>()
 
@@ -39,7 +45,8 @@ object TtRtlVod : TtVodSource {
     private suspend fun root(): List<TtEntry> {
         val start = TtEntry("Startseite", "Neu, Top 10, Empfehlungen", open = TtNode.Vod(id, "page:alias/home", "Startseite"))
         val folders = LinkedHashMap<String, TtEntry>()
-        runCatching { TtRtl.navigation() }.getOrNull()?.let { nav ->
+        val nav = runCatching { TtRtl.navigation() }.onFailure { timber.log.Timber.w(it, "RTL+ Menü") }.getOrNull()
+        nav?.let { nav ->
             walk(nav) { o ->
                 val label = o.optString("label").takeIf { it.isNotBlank() && it != "null" } ?: return@walk
                 val vl = o.optJSONObject("target")?.optJSONObject("value_layout") ?: o.optJSONObject("action")?.optJSONObject("target")?.optJSONObject("value_layout") ?: return@walk
@@ -47,6 +54,11 @@ object TtRtlVod : TtVodSource {
                 val path = "folder/${vl.optString("id")}"
                 folders.putIfAbsent(path, TtEntry(label, open = TtNode.Vod(id, "page:$path", label)))
             }
+        }
+        if (folders.isEmpty()) {
+            // Menü nicht auswertbar (z. B. anders aufgebaut mit Profil): bekannte Rubriken der Webseite
+            timber.log.Timber.w("RTL+ Menü ohne Rubriken: %s", nav?.toString()?.take(800))
+            FALLBACK.forEach { (title, folder) -> folders["folder/$folder"] = TtEntry(title, open = TtNode.Vod(id, "page:folder/$folder", title)) }
         }
         return listOf(start) + folders.values
     }
@@ -69,6 +81,8 @@ object TtRtlVod : TtVodSource {
         var blockPage = 1
         repeat(MAX_BLOCK_PAGES) {
             val layout = TtRtl.layout(path, blockPage)
+            // Titel der Seite (Film/Sendung) – für den Abspiel-Eintrag oben, der selbst keinen Titel hat
+            val pageTitle = layout.optJSONObject("entity")?.optJSONObject("metadata")?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }
             val blocks = layout.optJSONArray("blocks") ?: JSONArray()
             for (i in 0 until blocks.length()) {
                 val b = blocks.optJSONObject(i) ?: continue
@@ -83,7 +97,7 @@ object TtRtlVod : TtVodSource {
                         result += TtEntry(title, if (total == 1) "1 Eintrag" else "$total Einträge", open = TtNode.Vod(id, "block:$path|$blockId", title))
                     }
                 } else {
-                    entries(items).forEach { e -> if (seen.add(e.first)) result += e.second }
+                    entries(items, pageTitle).forEach { e -> if (seen.add(e.first)) result += e.second }
                 }
             }
             val next = layout.optJSONObject("pagination")?.optInt("nextPage", 0) ?: 0
@@ -117,12 +131,12 @@ object TtRtlVod : TtVodSource {
     }
 
     /** Einträge (Schlüssel zum Entdoppeln, Eintrag) aus den Elementen einer Reihe. */
-    private fun entries(items: JSONArray): List<Pair<String, TtEntry>> {
-        val list = (0 until items.length()).mapNotNull { i -> items.optJSONObject(i)?.optJSONObject("itemContent")?.let(::entry) }
+    private fun entries(items: JSONArray, fallbackTitle: String? = null): List<Pair<String, TtEntry>> {
+        val list = (0 until items.length()).mapNotNull { i -> items.optJSONObject(i)?.optJSONObject("itemContent")?.let { entry(it, fallbackTitle) } }
         return finish(list.map { it.second }).let { done -> list.mapIndexed { i, p -> p.first to done[i] } }
     }
 
-    private fun entry(c: JSONObject): Pair<String, TtEntry>? {
+    private fun entry(c: JSONObject, fallbackTitle: String? = null): Pair<String, TtEntry>? {
         val target = layoutTarget(c.optJSONObject("action")?.optJSONObject("target")) ?: return null
         val type = target.optString("type")
         val targetId = target.optString("id").takeIf { it.isNotBlank() } ?: return null
@@ -131,7 +145,8 @@ object TtRtlVod : TtVodSource {
         return when (type) {
             "video" -> {
                 // Folge: „Staffel 5 • Folge 78 • Truck Stop“ (highlight); Film: Titel
-                val title = text("highlight")?.takeIf { it.contains("Folge") } ?: text("title") ?: text("extraTitle") ?: return null
+                val title = text("highlight")?.takeIf { it.contains("Folge") } ?: text("title") ?: text("extraTitle")
+                    ?: fallbackTitle?.let { "▶ $it" } ?: return null
                 val itemId = TtVod.uuid("rtlplus:$targetId")
                 clips[itemId] = targetId
                 val sub = listOfNotNull(text("title")?.takeIf { it != title }, text("extraTitle")?.takeIf { it != title }, text("extraDetails"), text("details")?.let { "noch $it" })
