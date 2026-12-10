@@ -120,21 +120,21 @@ class TtBrowser(private val live: TtLiveController) {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, RTL+, ARD, ZDF, Joyn | Pluto TV, YouTube, Mediathek | Samsung TV Plus, Rakuten TV,
-            // Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, RTL+, Joyn, ARD Mediathek, ZDF Mediathek, Mediathek (Jellyfin),
+            // Pluto TV, YouTube, Samsung TV Plus, Rakuten TV, Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
             Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
             live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
             Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true) { showProvider(TtRtl, TtRtlVod, "Sender des Abos mit laufender Sendung") },
-            Row(TtArd.LIST_NAME, image = { tileArd() }, browsable = true) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
-            Row(TtZdf.LIST_NAME, image = { tileZdf() }, browsable = true) { showProvider(TtZdf, TtZdfVod, "ZDF, ZDFneo, ZDFinfo, 3sat, phoenix, KiKA, arte") },
             Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
+            Row("ARD Mediathek", image = { tileArd() }, browsable = true) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
+            Row("ZDF Mediathek", image = { tileZdf() }, browsable = true) { showProvider(TtZdf, TtZdfVod, "ZDF, ZDFneo, ZDFinfo, 3sat, phoenix, KiKA, arte") },
+            live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
             Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showFast(TtPluto) },
             Row("YouTube", image = { tileYouTube() }) {
                 close()
                 live.openYouTube()
             },
-            live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
             Row(TtSamsung.LIST_NAME, image = { tileSamsung() }, browsable = true) { showFast(TtSamsung) },
             Row(TtRakuten.LIST_NAME, image = { tileRakuten() }, browsable = true) { showFast(TtRakuten) },
             Row(TtNetzkino.name, image = { tileNetzkino() }, browsable = true) { showLibrary(TtNode.Vod(TtNetzkino.id, "", TtNetzkino.name)) },
