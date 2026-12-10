@@ -77,7 +77,7 @@ object TtM3u {
 
     /** Liste aus dem Netz laden und zerlegen (#EXTINF mit tvg-logo, group-title, Name; darunter die Adresse). */
     suspend fun load(list: TtM3uList): TtM3uContent = withContext(Dispatchers.IO) {
-        if (TtPluto.isList(list.url)) return@withContext TtPluto.load()
+        TtFast.list(list.url)?.let { return@withContext it.load() }
         val text = String(download(list.url), Charsets.UTF_8)
         TtM3uContent(parse(text), epgUrls(text))
     }

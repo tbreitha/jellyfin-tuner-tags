@@ -17,9 +17,11 @@ import java.util.UUID
  * Pluto-Webplayer holt (boot.pluto.tv, gilt einige Stunden) – sonst liefert Pluto nur eine Sperrtafel. Deshalb steht in
  * der Liste nur „pluto:channel/<id>“; die echte Stream-Adresse wird erst beim Abspielen mit frischer Sitzung gebaut.
  */
-object TtPluto {
+object TtPluto : TtFastSource {
     const val LIST_URL = "pluto:de"
     const val LIST_NAME = "Pluto TV"
+    override val listUrl = LIST_URL
+    override val listName = LIST_NAME
     private const val CHANNEL_PREFIX = "pluto:channel/"
     private const val EPG_HOURS = 3L
 
@@ -32,19 +34,15 @@ object TtPluto {
 
     private class Session(val stitcher: String, val params: String, val token: String, val validUntil: Long)
 
-    fun isList(url: String): Boolean = url.startsWith("pluto:", ignoreCase = true) && !isChannel(url)
-    fun isChannel(url: String): Boolean = url.startsWith(CHANNEL_PREFIX)
+    override fun isList(url: String): Boolean = url.startsWith("pluto:", ignoreCase = true) && !isChannel(url)
+    override fun isChannel(url: String): Boolean = url.startsWith(CHANNEL_PREFIX)
 
-    private var cache: Pair<Long, TtM3uContent>? = null
+    private val cache = TtFastCache()
 
-    /** Senderliste aus dem Zwischenspeicher (für die Sprachsuche), höchstens [maxAgeMs] alt; sonst neu laden. */
-    suspend fun cached(maxAgeMs: Long = 30 * 60_000L): TtM3uContent {
-        cache?.takeIf { System.currentTimeMillis() - it.first < maxAgeMs }?.let { return it.second }
-        return load()
-    }
+    override suspend fun cached(maxAgeMs: Long): TtM3uContent = cache.get(maxAgeMs) ?: load()
 
     /** Senderliste mit Programm der nächsten Stunden. */
-    suspend fun load(): TtM3uContent = withContext(Dispatchers.IO) {
+    override suspend fun load(): TtM3uContent = withContext(Dispatchers.IO) {
         val now = Instant.now()
         val api = "https://api.pluto.tv/v2/channels?start=${enc(now.toString())}&stop=${enc(now.plusSeconds(EPG_HOURS * 3600).toString())}"
         val array = JSONArray(String(TtM3u.download(api), Charsets.UTF_8))
@@ -67,11 +65,11 @@ object TtPluto {
             c.optJSONArray("timelines")?.let { t -> programmes(t).takeIf { it.isNotEmpty() }?.let { epg[url] = it } }
         }
         TtM3uContent(channels.sortedBy { if (it.number > 0) it.number else Int.MAX_VALUE }, emptyList(), epg)
-            .also { cache = System.currentTimeMillis() to it }
+            .let(cache::put)
     }
 
     /** Stream-Adresse eines Pluto-Senders mit gültiger Sitzung. */
-    suspend fun streamUrl(channelUrl: String): String = withContext(Dispatchers.IO) {
+    override suspend fun streamUrl(channelUrl: String): String = withContext(Dispatchers.IO) {
         val id = channelUrl.removePrefix(CHANNEL_PREFIX)
         val s = session()
         "${s.stitcher}/v2/stitch/hls/channel/$id/master.m3u8?${s.params}&jwt=${s.token}&masterJWTPassthrough=true"

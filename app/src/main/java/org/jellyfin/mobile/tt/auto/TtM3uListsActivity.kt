@@ -140,7 +140,7 @@ class TtM3uListsActivity : AppCompatActivity() {
                 val u = url.text.toString().trim()
                 when {
                     n.isEmpty() -> name.error = "Bitte einen Namen eingeben"
-                    !(u.startsWith("http://", true) || u.startsWith("https://", true) || TtPluto.isList(u)) -> url.error = "Adresse muss mit http:// oder https:// beginnen"
+                    !(u.startsWith("http://", true) || u.startsWith("https://", true) || TtFast.list(u) != null) -> url.error = "Adresse muss mit http:// oder https:// beginnen"
                     else -> {
                         val entry = TtM3uList(n, u)
                         val updated = lists.toMutableList().apply { if (index == null) add(entry) else set(index, entry) }

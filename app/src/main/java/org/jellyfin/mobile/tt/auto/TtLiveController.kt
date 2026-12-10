@@ -9,6 +9,7 @@ import coil3.toBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.app.ApiClientController
@@ -372,7 +373,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         scope.launch {
             val content = runCatching { TtM3u.load(list) }.onFailure { Timber.w(it, "M3U %s", list.name) }.getOrNull()
             onLoaded(content?.channels)
-            // Pluto TV: Programm kommt gleich mit der Liste
+            // eingebaute Listen (Pluto TV usw.): Programm kommt gleich mit der Liste
             if (content != null && content.epg.isNotEmpty()) {
                 m3uEpg.putAll(content.epg)
                 onEpgLoaded()
@@ -404,19 +405,19 @@ class TtLiveController(private val context: Context, private val where: String) 
     }
 
     /** M3U-Sender direkt abspielen; [channels] = seine Liste (Kanal +/− schaltet darin). */
-    /** Pluto TV: Programm alle 2 Stunden nachladen, solange ein Pluto-Sender läuft (es reicht je 3 Stunden). */
-    private var plutoEpgJob: kotlinx.coroutines.Job? = null
+    /** Eingebaute Listen (Pluto TV, Samsung TV Plus, Rakuten TV): Programm alle 2 Stunden nachladen, solange ein Sender daraus läuft. */
+    private var fastEpgJob: kotlinx.coroutines.Job? = null
 
-    private fun plutoPlaying() = !stopped && autoPlayer.direct?.url?.let(TtPluto::isChannel) == true
+    private fun fastPlaying(): TtFastSource? = if (stopped) null else autoPlayer.direct?.url?.let(TtFast::channel)
 
-    private fun keepPlutoEpgFresh() {
-        if (plutoEpgJob?.isActive == true) return
-        plutoEpgJob = scope.launch {
+    private fun keepFastEpgFresh() {
+        if (fastEpgJob?.isActive == true) return
+        fastEpgJob = scope.launch {
             while (true) {
-                kotlinx.coroutines.delay(PLUTO_EPG_REFRESH_MS)
-                if (!plutoPlaying()) break
-                val epg = runCatching { TtPluto.load().epg }.onFailure { Timber.w(it, "Pluto TV Programm") }.getOrNull()
-                if (!epg.isNullOrEmpty() && plutoPlaying()) {
+                kotlinx.coroutines.delay(FAST_EPG_REFRESH_MS)
+                val source = fastPlaying() ?: break
+                val epg = runCatching { source.load().epg }.onFailure { Timber.w(it, "%s Programm", source.listName) }.getOrNull()
+                if (!epg.isNullOrEmpty() && fastPlaying() != null) {
                     m3uEpg.putAll(epg)
                     onEpgLoaded()
                 }
@@ -424,11 +425,11 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
     }
 
-    /** Pluto TV: Sitzung wird gerade geholt (neuer Sender verwirft den alten Versuch). */
-    private var plutoJob: kotlinx.coroutines.Job? = null
+    /** Eingebaute Liste: Stream-Adresse wird gerade geholt (neuer Sender verwirft den alten Versuch). */
+    private var fastJob: kotlinx.coroutines.Job? = null
 
     fun playDirect(channel: TtM3uChannel, channels: List<TtM3uChannel>, listName: String) {
-        plutoJob?.cancel()
+        fastJob?.cancel()
         stopped = false
         cancelRetry(channel.url)
         TtFavorites.played(context, channel.asFav(listName))
@@ -449,18 +450,20 @@ class TtLiveController(private val context: Context, private val where: String) 
         val (now, next) = m3uNowNext(channel)
         renderer.showLoading(channel.asItem(now), channel.logo)
         renderer.showInfo(channel.asItem(now), next?.asItem(), channel.logo, listName)
-        if (TtPluto.isChannel(channel.url)) {
-            // Pluto TV: Stream-Adresse erst jetzt mit gültiger Sitzung bauen
-            plutoJob = scope.launch {
-                val url = runCatching { TtPluto.streamUrl(channel.url) }.onFailure { Timber.w(it, "Pluto TV") }.getOrNull()
+        val fast = TtFast.channel(channel.url)
+        if (fast != null) {
+            // eingebaute Liste: Stream-Adresse erst jetzt holen (Sitzung, Weiterleitung, Abruf beim Anbieter)
+            fastJob = scope.launch {
+                val url = runCatching { fast.streamUrl(channel.url) }.onFailure { Timber.w(it, fast.listName) }.getOrNull()
                 if (stopped || active !== this@TtLiveController) return@launch
                 if (url == null) {
-                    renderer.setMessage("Pluto TV gerade nicht erreichbar")
+                    renderer.hideLoading()
+                    renderer.setMessage("${fast.listName} gerade nicht erreichbar")
                     return@launch
                 }
                 autoPlayer.playDirect(channel, url)
                 onChanged()
-                keepPlutoEpgFresh()
+                keepFastEpgFresh()
             }
             return
         }
@@ -646,12 +649,17 @@ class TtLiveController(private val context: Context, private val where: String) 
     suspend fun playVoice(query: String, minScore: Int, reportMiss: Boolean): Boolean {
         val t = tv
         val jellyfin = if (t != null) runCatching { t.channels() + t.allChannels() }.getOrDefault(emptyList()).distinctBy { it.id } else emptyList()
-        // Pluto TV immer dabei (auch ohne Eintrag in den TV-Listen); Kanal +/− schaltet danach in der Kategorie
-        val pluto = runCatching { TtPluto.cached() }.onFailure { Timber.w(it, "Sprachsuche Pluto TV") }.getOrNull()
-        pluto?.epg?.let { m3uEpg.putAll(it) }
-        val plutoChannels = pluto?.channels.orEmpty()
+        // eingebaute Listen immer dabei (Pluto TV, Samsung TV Plus, Rakuten TV – auch ohne Eintrag in den TV-Listen);
+        // Kanal +/− schaltet danach in der Kategorie
+        val fast = kotlinx.coroutines.coroutineScope {
+            TtFast.sources.map { source ->
+                async { runCatching { source to source.cached() }.onFailure { Timber.w(it, "Sprachsuche %s", source.listName) }.getOrNull() }
+            }.mapNotNull { it.await() }
+        }
+        fast.forEach { (_, content) -> m3uEpg.putAll(content.epg) }
+        val fastChannels = fast.flatMap { (_, content) -> content.channels }
         val m3u = (m3uChannels.map { it to m3uName } +
-            plutoChannels.map { it to "${TtPluto.LIST_NAME} · ${it.group ?: "Alle Sender"}" } +
+            fast.flatMap { (source, content) -> content.channels.map { it to "${source.listName} · ${it.group ?: "Alle Sender"}" } } +
             (favorites() + recent()).filter { it.isM3u }.map { it.asM3u() to (it.list ?: "Favoriten") })
             .distinctBy { it.first.url }
         val candidates = jellyfin.map { TtVoice.Candidate(TtLiveTv.label(it), it.name.orEmpty(), it.channelNumber, it) } +
@@ -669,10 +677,11 @@ class TtLiveController(private val context: Context, private val where: String) 
                 val list = hit.second as String
                 browser.close()
                 val sameList = m3uChannels.any { it.url == c.url }
-                val plutoGroup = if (!sameList && TtPluto.isChannel(c.url)) plutoChannels.filter { it.group == c.group }.takeIf { it.isNotEmpty() } else null
+                val source = TtFast.channel(c.url)
+                val fastGroup = if (!sameList && source != null) fastChannels.filter { it.group == c.group && TtFast.channel(it.url) === source }.takeIf { it.isNotEmpty() } else null
                 when {
                     sameList -> playDirect(c, m3uChannels, m3uName)
-                    plutoGroup != null -> playDirect(c, plutoGroup, list)
+                    fastGroup != null -> playDirect(c, fastGroup, list)
                     else -> playDirect(c, listOf(c), list)
                 }
             }
@@ -710,7 +719,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     // ---------- Bedienung ----------
 
     fun play(channel: BaseItemDto) {
-        plutoJob?.cancel()
+        fastJob?.cancel()
         val t = tv ?: return
         stopped = false
         cancelRetry(channel.id.toString())
@@ -858,7 +867,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Stopp-Knopf: Stream und Ton beenden (beim Server abmelden) und die Übersicht zeigen. */
     fun stopToHome() {
-        plutoJob?.cancel()
+        fastJob?.cancel()
         cancelRetry(null)
         if (youtubeActive) {
             youtube.pause()
@@ -904,6 +913,13 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Einträge einer Mediathek-Stelle laden. */
     fun loadEntries(node: TtNode, onLoaded: (List<TtEntry>?) -> Unit) {
+        if (node is TtNode.Vod) {
+            val source = TtVod.source(node.source) ?: return onLoaded(emptyList())
+            scope.launch {
+                onLoaded(runCatching { source.entries(node.key) }.onFailure { Timber.e(it, "%s %s", source.name, node.title) }.getOrNull())
+            }
+            return
+        }
         val lib = library ?: return onLoaded(emptyList())
         scope.launch {
             onLoaded(runCatching { lib.entries(node) }.onFailure { Timber.e(it, "Mediathek %s", node.title) }.getOrNull())
@@ -958,13 +974,15 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** Eintrag gewählt: abspielen (true) – Ordner öffnet die Oberfläche selbst. */
     fun playEntry(entry: TtEntry): Boolean {
         val item = entry.play ?: return false
+        if (entry.imageUrl != null && TtVod.owns(item.id)) vodImages[item.id] = entry.imageUrl
         playMedia(item, entry.queue.ifEmpty { listOf(item) }, entry.startTicks ?: 0)
         return true
     }
 
     /** Film/Folge/Titel abspielen; [queue] = was danach kommt (beginnt mit [item]). */
     fun playMedia(item: BaseItemDto, list: List<BaseItemDto>, startTicks: Long = 0) {
-        plutoJob?.cancel()
+        fastJob?.cancel()
+        if (TtVod.owns(item.id)) return playVod(item, list, startTicks)
         val t = tv ?: return
         stopped = false
         cancelRetry(item.id.toString())
@@ -994,6 +1012,43 @@ class TtLiveController(private val context: Context, private val where: String) 
         }
         onChanged()
     }
+
+    /** Film aus Netzkino/JustWatch TV (ohne Jellyfin): Adresse frisch holen, dann wie die Mediathek abspielen. */
+    private fun playVod(item: BaseItemDto, list: List<BaseItemDto>, startTicks: Long) {
+        stopped = false
+        cancelRetry(item.id.toString())
+        if (youtubeActive) {
+            youtubeActive = false
+            renderer.setYouTube(null)
+        }
+        active?.takeIf { it !== this }?.takeOver()
+        active = this
+        takenOver = null
+        takenOverMedia = null
+        takenOverDirect = null
+        queue = list
+        queueIndex = list.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
+        renderer.setMessage(if (moving) movingMessage else null)
+        renderer.setVideoHidden(moving)
+        renderer.setMedia(item, vodImages[item.id], queueText())
+        fastJob = scope.launch {
+            val stream = runCatching { TtVod.stream(item.id) }.onFailure { Timber.w(it, "Film %s", item.name) }
+            if (stopped || active !== this@TtLiveController) return@launch
+            val s = stream.getOrNull()
+            if (s == null) {
+                renderer.hideLoading()
+                renderer.setMessage("Film kann gerade nicht abgespielt werden\n(${stream.exceptionOrNull()?.message ?: "nicht gefunden"})")
+                onChanged()
+                return@launch
+            }
+            autoPlayer.playVod(item, s, startTicks / 10_000)
+            onChanged()
+        }
+        onChanged()
+    }
+
+    /** Cover der Filme aus Netzkino/JustWatch TV (Kennung -> Adresse) für die Infoleiste. */
+    private val vodImages = HashMap<UUID, String>()
 
     private fun queueText(): String? {
         if (queue.size < 2) return null
@@ -1058,7 +1113,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** YouTube öffnen: Live-TV wird beendet (beim Server abgemeldet), dieselbe Fläche zeigt YouTube. */
     fun openYouTube() {
-        plutoJob?.cancel()
+        fastJob?.cancel()
         if (youtubeActive) return
         cancelRetry(null)
         stopped = false
@@ -1172,7 +1227,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         private const val MAX_RETRIES = 6
         private const val QUICK_CHECK_MS = 4_000L
         private const val SERVER_RETRY_MS = 15_000L
-        private const val PLUTO_EPG_REFRESH_MS = 2 * 60 * 60_000L
+        private const val FAST_EPG_REFRESH_MS = 2 * 60 * 60_000L
         private val RETRY_DELAYS = longArrayOf(1_500, 3_000, 5_000, 8_000, 12_000, 20_000)
         private const val STABLE_MS = 30_000L
     }

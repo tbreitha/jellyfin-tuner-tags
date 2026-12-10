@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tuner-Tags: Netzkino-Bildzeichen (Quelle: Wikimedia Commons „Netzkino Logo (2021).svg“), auf der Übersichtskachel auf Weiß -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200.0dp"
+    android:height="199.9dp"
+    android:viewportWidth="105.954"
+    android:viewportHeight="105.898">
+    <group android:translateX="-0.000" android:translateY="-0.000">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M105.954 87.107c0 10.378-8.413 18.791-18.79 18.791H18.79C8.413 105.897 0 97.485 0 87.107V18.79C0 8.413 8.413 0 18.79 0h68.374c10.377 0 18.79 8.413 18.79 18.79v68.317z" />
+        <path
+            android:fillColor="#69ABE7"
+            android:pathData="M102.239 85.84c0 9.014-7.307 16.32-16.32 16.32H20.035c-9.013 0-16.32-7.307-16.32-16.32V20.057c0-9.013 7.307-16.32 16.32-16.32h65.884c9.013 0 16.32 7.307 16.32 16.32V85.84z" />
+        <path
+            android:fillColor="#6799C7"
+            android:fillType="evenOdd"
+            android:pathData="M96.628 53.3c0 23.797-19.292 43.088-43.088 43.088S10.452 77.097 10.452 53.3 29.743 10.211 53.54 10.211 96.628 29.503 96.628 53.3zM53.54 15.287c-20.994 0-38.013 17.019-38.013 38.013S32.546 91.312 53.54 91.312 91.553 74.293 91.553 53.3 74.534 15.287 53.54 15.287z" />
+        <path
+            android:strokeColor="#4F7FAE"
+            android:strokeWidth="1.5"
+            android:pathData="M53.54 10.211v86.177" />
+        <path
+            android:strokeColor="#4F7FAE"
+            android:strokeWidth="1.5"
+            android:pathData="M10.452 53.3h86.176" />
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.685"
+            android:strokeLineJoin="round"
+            android:pathData="M60.432 79.876H48.977V45.324h-10.64v-7.96c6.702.149 12.094-1.569 13.949-7.577h8.146v50.089z" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M60.432 79.876H48.977V45.324h-10.64v-7.96c6.702.149 12.094-1.569 13.949-7.577h8.146v50.089z" />
+    </group>
+</vector>

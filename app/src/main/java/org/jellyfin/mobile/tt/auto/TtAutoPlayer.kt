@@ -334,6 +334,63 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         return Result.success(Unit)
     }
 
+    /**
+     * Quelle für Filme ohne Jellyfin: einfacher HTTP-Abruf ohne den Download-Zwischenspeicher der App – dessen Schlüssel
+     * erwartet eine Jellyfin-Kennung in der Adresse (sonst „Invalid UUID string: null“). Widevine über den Standardweg.
+     */
+    private val vodSourceFactory: MediaSource.Factory by lazy {
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent(androidx.media3.common.util.Util.getUserAgent(context, "Moviefy"))
+            .setAllowCrossProtocolRedirects(true)
+        androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
+            .setDrmSessionManagerProvider { item -> widevineL3(item, http) }
+    }
+
+    /**
+     * Widevine nur in Software (L3): mit L1 liefert der Decoder geschützte Bildpuffer, die die Zeichenfläche für
+     * Android Auto nicht darstellen kann – Android beendet die App dann („Protected content … not supported“).
+     */
+    private fun widevineL3(item: MediaItem, http: androidx.media3.datasource.HttpDataSource.Factory): androidx.media3.exoplayer.drm.DrmSessionManager {
+        val drm = item.localConfiguration?.drmConfiguration ?: return androidx.media3.exoplayer.drm.DrmSessionManager.DRM_UNSUPPORTED
+        val license = drm.licenseUri?.toString() ?: return androidx.media3.exoplayer.drm.DrmSessionManager.DRM_UNSUPPORTED
+        return androidx.media3.exoplayer.drm.DefaultDrmSessionManager.Builder()
+            .setUuidAndExoMediaDrmProvider(drm.scheme) { uuid ->
+                try {
+                    androidx.media3.exoplayer.drm.FrameworkMediaDrm.newInstance(uuid).apply {
+                        runCatching { setPropertyString("securityLevel", "L3") }.onFailure { Timber.w(it, "Widevine L3") }
+                    }
+                } catch (e: androidx.media3.exoplayer.drm.UnsupportedDrmException) {
+                    Timber.w(e, "Widevine")
+                    androidx.media3.exoplayer.drm.DummyExoMediaDrm()
+                }
+            }
+            .build(androidx.media3.exoplayer.drm.HttpMediaDrmCallback(license, http))
+    }
+
+    /** Film eines kostenlosen Angebots (Netzkino, JustWatch TV) läuft – ohne Jellyfin-Server, nichts zu melden. */
+    private var vodPlaying = false
+
+    /** Film eines kostenlosen Angebots direkt von seiner Adresse abspielen (ExoPlayer; JustWatch mit Widevine). */
+    fun playVod(item: BaseItemDto, stream: TtVodStream, startMs: Long = 0) {
+        stop()
+        current = null
+        currentItem = item
+        vodPlaying = true
+        val metadata = MediaMetadata.Builder().setTitle(item.name).build()
+        val builder = MediaItem.Builder().setMediaId(item.id.toString()).setUri(stream.url).setMediaMetadata(metadata)
+        stream.mimeType?.let { builder.setMimeType(it) }
+        stream.widevineLicenseUrl?.let { builder.setDrmConfiguration(MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID).setLicenseUri(it).build()) }
+        Timber.i("Auto-Film %s", stream.url.substringBefore('?'))
+        openSession()
+        // mehrsprachige Filme (JustWatch): deutschen Ton bevorzugen
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguage("de").build()
+        player.setMediaSource(vodSourceFactory.createMediaSource(builder.build()))
+        if (startMs > 0) player.seekTo(startMs)
+        requestFocus()
+        player.prepare()
+        player.play()
+    }
+
     /** Position im Film (ms). */
     val positionMs: Long get() = player.currentPosition
 
@@ -508,6 +565,12 @@ class TtAutoPlayer(context: Context) : KoinComponent {
             direct = null
             vlc.stop()
             onVlcActive(false)
+        }
+        if (vodPlaying) {
+            vodPlaying = false
+            player.stop()
+            player.clearMediaItems()
+            abandonFocus()
         }
         val src = source ?: return
         source = null

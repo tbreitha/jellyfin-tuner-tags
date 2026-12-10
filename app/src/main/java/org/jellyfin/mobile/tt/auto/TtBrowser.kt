@@ -33,6 +33,7 @@ class TtBrowser(private val live: TtLiveController) {
         const val M3U_TITLE = "TV-Listen (M3U)"
         const val MAX_TILE_DP = 190
         const val TILE_ICON_SCALE = 0.82f
+        const val MANY_TILES = 8
 
         /** Stichworte im Kategorienamen -> Symbol (erste passende Zeile gewinnt). */
         private val CATEGORY_ICONS = listOf(
@@ -103,8 +104,8 @@ class TtBrowser(private val live: TtLiveController) {
     /** Liste offen? */
     val isOpen: Boolean get() = stack.isNotEmpty()
 
-    /** Zeigt gerade die Mediathek? */
-    val inLibrary: Boolean get() = stack.lastOrNull()?.kind == Kind.LIBRARY
+    /** Zeigt gerade die Jellyfin-Mediathek (mit Suche)? Netzkino/JustWatch TV nicht. */
+    val inLibrary: Boolean get() = stack.lastOrNull()?.let { it.kind == Kind.LIBRARY && it.node !is TtNode.Vod } == true
 
     /** Geöffnet/geschlossen/andere Seite (Knöpfe anpassen). */
     var onChanged: () -> Unit = {}
@@ -114,22 +115,26 @@ class TtBrowser(private val live: TtLiveController) {
 
     // ---------- Inhalt ----------
 
-    /** Übersicht nach dem Stoppen: große Kacheln (Live TV, Mediathek, M3U, YouTube, Favoriten, zuletzt gesehen). */
+    /** Übersicht nach dem Stoppen: Kacheln (Live TV, Mediathek, M3U, YouTube, Favoriten, zuletzt gesehen, kostenlose Angebote). */
     fun showHome() {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen | Pluto TV, YouTube, Mediathek; ohne Jellyfin-Server nur TV-Listen,
-            // zuletzt gesehen (M3U), Pluto TV, YouTube
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen | Pluto TV, YouTube, Mediathek | Samsung TV Plus, Rakuten TV,
+            // Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
             Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
             live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
-            Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showPluto() },
+            Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showFast(TtPluto) },
             Row("YouTube", image = { tileYouTube() }) {
                 close()
                 live.openYouTube()
             },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
+            Row(TtSamsung.LIST_NAME, image = { tileSamsung() }, browsable = true) { showFast(TtSamsung) },
+            Row(TtRakuten.LIST_NAME, image = { tileRakuten() }, browsable = true) { showFast(TtRakuten) },
+            Row(TtNetzkino.name, image = { tileNetzkino() }, browsable = true) { showLibrary(TtNode.Vod(TtNetzkino.id, "", TtNetzkino.name)) },
+            Row(TtJustWatch.name, image = { tileJustWatch() }, browsable = true) { showLibrary(TtNode.Vod(TtJustWatch.id, "", TtJustWatch.name)) },
             live.favorites().takeIf { it.isNotEmpty() }?.let { Row("Favoriten", image = { tileFav() }, browsable = true) { showFavorites() } },
         )
         refresh(scroll = true)
@@ -251,13 +256,18 @@ class TtBrowser(private val live: TtLiveController) {
     private fun tileLibrary() = live.tile(R.drawable.ic_tt_library, Color.rgb(0xAA, 0x5C, 0xC3), Color.rgb(0x00, 0xA4, 0xDC))
     private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
     private fun tilePluto() = live.logoTile(R.drawable.ic_tt_pluto_logo, Color.rgb(0xFF, 0xF2, 0x00))
+    // Original-Logos (Wikimedia Commons) auf Markenfarbe, wie Pluto TV
+    private fun tileSamsung() = live.logoTile(R.drawable.ic_tt_samsung_logo, Color.WHITE)
+    private fun tileRakuten() = live.logoTile(R.drawable.ic_tt_rakuten_logo, Color.rgb(0xBF, 0x00, 0x00))
+    private fun tileNetzkino() = live.logoTile(R.drawable.ic_tt_netzkino_logo, Color.WHITE)
+    private fun tileJustWatch() = live.logoTile(R.drawable.ic_tt_justwatch_logo, Color.rgb(0x0A, 0x1A, 0x2B))
 
-    /** Pluto TV direkt aus der Übersicht – gespeicherte Liste (Name wie am Handy) oder die eingebaute. */
-    private fun showPluto() {
-        showM3u(live.m3uLists().firstOrNull { TtPluto.isList(it.url) } ?: TtM3uList(TtPluto.LIST_NAME, TtPluto.LIST_URL))
+    /** Eingebaute Liste (Pluto TV, Samsung TV Plus, Rakuten TV) direkt aus der Übersicht – gespeicherte Liste (Name wie am Handy) oder die eingebaute. */
+    private fun showFast(source: TtFastSource) {
+        showM3u(live.m3uLists().firstOrNull { source.isList(it.url) } ?: TtM3uList(source.listName, source.listUrl))
     }
 
-    /** Symbol für eine Pluto-Kategorie nach Stichworten im Namen (sonst Fernseher). */
+    /** Symbol für eine Kategorie einer eingebauten Liste nach Stichworten im Namen (sonst Fernseher). */
     private fun categoryIcon(name: String): Int {
         val n = name.lowercase()
         return CATEGORY_ICONS.firstOrNull { (words, _) -> words.any { it in n } }?.second ?: R.drawable.ic_tt_cat_live_tv
@@ -303,9 +313,10 @@ class TtBrowser(private val live: TtLiveController) {
             page.failed = channels == null
             val all = channels.orEmpty()
             val groups = all.mapNotNull { it.group }.distinct()
-            val pluto = TtPluto.isList(list.url)
+            // eingebaute Liste (Pluto TV, Samsung TV Plus, Rakuten TV)
+            val pluto = TtFast.list(list.url) != null
             page.rows = if (groups.size > 1) {
-                // Pluto TV: ganz oben alle Sender nach Nummer (Kanal +/− schaltet dann durch ganz Pluto)
+                // eingebaute Liste: ganz oben alle Sender nach Nummer (Kanal +/− schaltet dann durch die ganze Liste)
                 val allRow = if (pluto) {
                     listOf(Row("Alle Sender", "${all.size} Sender", image = { live.tile(R.drawable.ic_tt_cat_live_tv, Color.rgb(0x37, 0x41, 0x51), Color.rgb(0x11, 0x18, 0x27)) }, browsable = true) {
                         showM3uChannels("${list.name} · Alle Sender", all)
@@ -315,7 +326,7 @@ class TtBrowser(private val live: TtLiveController) {
                 }
                 allRow + groups.mapIndexed { i, g ->
                     val inGroup = all.filter { it.group == g }
-                    // Pluto TV: jede Kategorie mit eigenem Symbol auf farbiger Kachel
+                    // eingebaute Liste: jede Kategorie mit eigenem Symbol auf farbiger Kachel
                     val (from, to) = LIST_COLORS[i % LIST_COLORS.size]
                     val icon = categoryIcon(g)
                     Row(g, "${inGroup.size} Sender", image = { if (pluto) live.tile(icon, from, to) else null }, hasImage = pluto, browsable = true) { showM3uChannels("${list.name} · $g", inGroup) }
@@ -523,7 +534,7 @@ class TtBrowser(private val live: TtLiveController) {
         actionView?.apply {
             when (page.kind) {
                 Kind.CHANNELS -> { text = "Liste wechseln"; visibility = View.VISIBLE }
-                Kind.LIBRARY -> { text = "Suchen"; visibility = View.VISIBLE }
+                Kind.LIBRARY -> visibility = if (page.node is TtNode.Vod) View.GONE else { text = "Suchen"; View.VISIBLE }
                 Kind.TAGS, Kind.HOME, Kind.M3U, Kind.FAV -> visibility = View.GONE
             }
         }
@@ -537,7 +548,12 @@ class TtBrowser(private val live: TtLiveController) {
         loadingView?.visibility = if (loading) View.VISIBLE else View.GONE
         val empty = !loading && !home && page.rows.isNullOrEmpty()
         emptyView?.apply {
-            text = if (page.failed) "Keine Verbindung zum Jellyfin-Server" else "Hier ist nichts"
+            text = when {
+                !page.failed -> "Hier ist nichts"
+                page.kind == Kind.M3U -> "${page.title} gerade nicht erreichbar"
+                page.node is TtNode.Vod -> "${TtVod.source((page.node as TtNode.Vod).source)?.name ?: "Angebot"} gerade nicht erreichbar"
+                else -> "Keine Verbindung zum Jellyfin-Server"
+            }
             visibility = if (empty) View.VISIBLE else View.GONE
         }
         adapter.notifyDataSetChanged()
@@ -548,6 +564,9 @@ class TtBrowser(private val live: TtLiveController) {
     private fun fillGrid(grid: TileGrid, rows: List<Row>) {
         val context = grid.context
         grid.removeAllViews()
+        // viele Kacheln (kostenlose Angebote dazu): kleinere Schrift, damit alle auf eine Seite passen
+        val many = rows.size > MANY_TILES
+        grid.labelPx = dp(context, if (many) 44 else 56)
         for (r in rows) {
             val cell = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -571,12 +590,12 @@ class TtBrowser(private val live: TtLiveController) {
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
                 )
                 addView(
-                    text(context, 20f, Color.WHITE).apply {
+                    text(context, if (many) 16f else 20f, Color.WHITE).apply {
                         text = r.title
                         gravity = Gravity.CENTER
                         maxLines = 2
                         setTypeface(typeface, Typeface.BOLD)
-                        setPadding(0, dp(context, 6), 0, 0)
+                        setPadding(0, dp(context, if (many) 3 else 6), 0, 0)
                     },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                 )

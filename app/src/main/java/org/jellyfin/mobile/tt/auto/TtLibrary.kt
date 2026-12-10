@@ -32,6 +32,9 @@ sealed class TtNode(val title: String) {
     class Folder(val item: BaseItemDto) : TtNode(item.name.orEmpty())
     class Search(val query: String) : TtNode("„$query“")
     class ResumeChoice(val item: BaseItemDto, val queue: List<BaseItemDto>) : TtNode(item.name.orEmpty())
+
+    /** Kostenloses Filmangebot ohne Jellyfin ([TtVod]): [source] = Angebot, [key] = Stelle darin ("" = Startseite). */
+    class Vod(val source: String, val key: String, name: String) : TtNode(name)
 }
 
 /** Tuner-Tags: ein Eintrag in einer Mediathek-Liste. */
@@ -59,6 +62,8 @@ class TtLibrary(private val api: ApiClient, private val userId: UUID) {
     suspend fun entries(node: TtNode): List<TtEntry> = withContext(Dispatchers.IO) {
         when (node) {
             TtNode.Root -> root()
+            // kostenlose Filmangebote lädt der Controller selbst (ohne Jellyfin)
+            is TtNode.Vod -> emptyList()
             is TtNode.Library -> library(node.view)
             is TtNode.Resume -> items(
                 api.itemsApi.getResumeItems(userId = userId, parentId = node.parentId, limit = 40,
