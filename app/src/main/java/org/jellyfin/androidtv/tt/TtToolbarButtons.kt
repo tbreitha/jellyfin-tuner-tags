@@ -20,7 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -39,8 +41,8 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.koin.compose.koinInject
 
 /**
- * Knöpfe der Tuner-Tags-Variante in der oberen Leiste: Live TV (Guide), Multiview und Pluto TV.
- * Multiview nur, wenn es mehr als eine Senderliste gibt; Pluto TV immer.
+ * Knöpfe der Tuner-Tags-Variante in der oberen Leiste: Live TV (Guide), Multiview, Pluto TV, Samsung TV Plus, Rakuten TV.
+ * Multiview nur, wenn es mehr als eine Senderliste gibt; die kostenlosen Angebote immer.
  */
 @Composable
 fun TtToolbarButtons(
@@ -60,34 +62,80 @@ fun TtToolbarButtons(
 		if (selected.isNotBlank() && tags.none { it.equals(selected, ignoreCase = true) }) channelLists.select("")
 	}
 
-	Button(
-		onClick = { if (activeButton != MainToolbarActiveButton.LiveTv) navigationRepository.navigate(Destinations.ttChannels()) },
-		colors = if (activeButton == MainToolbarActiveButton.LiveTv) activeButtonColors else ButtonDefaults.colors(),
-		content = { TtToolbarLabel(R.drawable.ic_tt_bar_tv, BAR_LIVE_TV, stringResource(R.string.tt_live_tv)) },
-	)
+	TtBarButton(activeButton == MainToolbarActiveButton.LiveTv, activeButtonColors, stringResource(R.string.tt_live_tv),
+		{ navigationRepository.navigate(Destinations.ttChannels()) }) { TtBarTile(R.drawable.ic_tt_bar_tv, BAR_LIVE_TV) }
 
 	if (tags.size > 1) {
-		Button(
-			onClick = { if (activeButton != MainToolbarActiveButton.Multiview) navigationRepository.navigate(Destinations.multiview) },
-			colors = if (activeButton == MainToolbarActiveButton.Multiview) activeButtonColors else ButtonDefaults.colors(),
-			content = { TtToolbarLabel(R.drawable.ic_tt_bar_grid_view, BAR_MULTIVIEW, stringResource(R.string.tt_multiview)) },
-		)
+		TtBarButton(activeButton == MainToolbarActiveButton.Multiview, activeButtonColors, stringResource(R.string.tt_multiview),
+			{ navigationRepository.navigate(Destinations.multiview) }) { TtBarTile(R.drawable.ic_tt_bar_grid_view, BAR_MULTIVIEW) }
 	}
 
-	// Pluto TV (direkt von Pluto, ohne Jellyfin-Server) – immer da; kleines Original-Logo auf Pluto-Gelb
+	// kostenlose Senderangebote (direkt vom Anbieter, ohne Jellyfin-Server) – immer da; Original-Logo auf Markenfarbe
+	FastButton(TtPluto, MainToolbarActiveButton.Pluto, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.pluto) }
+	FastButton(TtSamsungTv, MainToolbarActiveButton.Samsung, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.samsung) }
+	FastButton(TtRakutenTv, MainToolbarActiveButton.Rakuten, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.rakuten) }
+}
+
+@Composable
+private fun FastButton(
+	provider: TtFastProvider,
+	button: MainToolbarActiveButton,
+	activeButton: MainToolbarActiveButton,
+	activeButtonColors: ButtonColors,
+	open: () -> Unit,
+) {
+	TtBarButton(activeButton == button, activeButtonColors, provider.title, open) {
+		Box(Modifier.size(TILE_W, TILE_H).background(provider.logoBackground, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+			Image(painterResource(provider.barLogo), null, modifier = Modifier.height(provider.barLogoHeight.dp).width(provider.barLogoWidth.dp))
+		}
+	}
+}
+
+/**
+ * Knopf der oberen Leiste: nur Symbol bzw. Logo – der Name erscheint erst, wenn der Knopf markiert ist (so passen alle
+ * Knöpfe in die Leiste). Schmaler Rand, solange nur das Symbol zu sehen ist.
+ */
+@Composable
+fun TtBarButton(
+	active: Boolean,
+	activeButtonColors: ButtonColors,
+	title: String,
+	open: () -> Unit,
+	icon: @Composable () -> Unit,
+) {
+	var focused by remember { mutableStateOf(false) }
 	Button(
-		onClick = { if (activeButton != MainToolbarActiveButton.Pluto) navigationRepository.navigate(Destinations.pluto) },
-		colors = if (activeButton == MainToolbarActiveButton.Pluto) activeButtonColors else ButtonDefaults.colors(),
+		onClick = { if (!active) open() },
+		colors = if (active) activeButtonColors else ButtonDefaults.colors(),
+		modifier = Modifier.onFocusChanged { focused = it.hasFocus || it.isFocused },
+		contentPadding = PaddingValues(horizontal = if (focused) 12.dp else 6.dp, vertical = 6.dp),
 		content = {
 			Row(verticalAlignment = Alignment.CenterVertically) {
-				Box(Modifier.background(PlutoGelb, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 2.dp)) {
-					Image(painterResource(R.drawable.ic_tt_pluto_logo), null, modifier = Modifier.height(14.dp).width(18.dp))
+				icon()
+				if (focused) {
+					Spacer(Modifier.width(8.dp))
+					Text(title)
 				}
-				Spacer(Modifier.width(8.dp))
-				Text(stringResource(R.string.tt_pluto))
 			}
 		},
 	)
+}
+
+/** Einheitliche Kachelgröße aller Knöpfe der Leiste (Symbole und Logos). */
+private val TILE_W = 66.dp
+private val TILE_H = 32.dp
+
+/** Weißes Symbol auf farbiger Kachel (Startseite, Suche, Live TV, Multiview). */
+@Composable
+fun TtBarTile(icon: Int, colors: Pair<Color, Color>) {
+	Box(
+		Modifier
+			.size(TILE_W, TILE_H)
+			.background(Brush.linearGradient(listOf(colors.first, colors.second)), RoundedCornerShape(6.dp)),
+		contentAlignment = Alignment.Center,
+	) {
+		Image(painterResource(icon), null, modifier = Modifier.size(22.dp), colorFilter = ColorFilter.tint(Color.White))
+	}
 }
 
 // Farbverläufe der kleinen Symbol-Kacheln (wie die Kacheln der Android-Auto-Übersicht)
@@ -95,19 +143,3 @@ val BAR_HOME = Color(0xFF60A5FA) to Color(0xFF1D4ED8)
 val BAR_SEARCH = Color(0xFF2DD4BF) to Color(0xFF047857)
 val BAR_LIVE_TV = Color(0xFFFB923C) to Color(0xFFC2410C)
 val BAR_MULTIVIEW = Color(0xFFAA5CC3) to Color(0xFF00A4DC)
-
-/** Knopfinhalt der oberen Leiste: kleines weißes Symbol auf farbiger Kachel (so groß wie das Pluto-Logo) und Text. */
-@Composable
-fun TtToolbarLabel(icon: Int, colors: Pair<Color, Color>, text: String) {
-	Row(verticalAlignment = Alignment.CenterVertically) {
-		Box(
-			Modifier
-				.background(Brush.linearGradient(listOf(colors.first, colors.second)), RoundedCornerShape(4.dp))
-				.padding(horizontal = 6.dp, vertical = 2.dp),
-		) {
-			Image(painterResource(icon), null, modifier = Modifier.size(14.dp), colorFilter = ColorFilter.tint(Color.White))
-		}
-		Spacer(Modifier.width(8.dp))
-		Text(text)
-	}
-}

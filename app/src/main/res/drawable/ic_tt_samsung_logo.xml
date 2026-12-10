@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tuner-Tags: Samsung-TV-Plus-Bildzeichen (Quelle: Wikimedia Commons „Samsung TV Plus logo.svg“), auf der Übersichtskachel auf Weiß -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200.0dp"
+    android:height="146.8dp"
+    android:viewportWidth="667.274"
+    android:viewportHeight="489.805">
+    <group android:translateX="-122.944" android:translateY="-0.000">
+        <path
+            android:fillColor="#FF4F1A"
+            android:fillType="evenOdd"
+            android:pathData="m 710.50443,89.711387 0.004,38.891623 c 3.9e-4,0.0732 0.0209,0.14047 0.0209,0.21371 v 223.54827 0.60552 c 0,21.35166 -17.05023,38.5267 -38.32592,38.83505 l -0.0503,0.0523 h -0.47352 c -0.0144,2e-5 -0.0276,0.004 -0.042,0.004 h -96.76811 v 31.03452 c 0,13.38603 -10.77613,24.16216 -24.16216,24.16216 H 368.04568 c -13.38603,-6e-5 -24.16217,-10.77619 -24.16217,-24.16222 V 391.8618 h -96.1605 -0.004 -38.88743 v 35.85982 c 0,34.3939 27.6877,62.08371 62.08162,62.08371 h 457.22066 c 34.39391,0 62.08371,-27.68981 62.08371,-62.08371 V 151.79509 c 0,-34.39391 -27.6898,-62.083703 -62.08371,-62.083703 z" />
+        <path
+            android:fillColor="#00A1E5"
+            android:fillType="evenOdd"
+            android:pathData="M 185.0275,0 C 150.6336,0 122.9438,27.689807 122.9438,62.083704 V 329.78053 c 0,34.39387 27.6898,62.08161 62.0837,62.08161 h 23.80389 V 352.97051 185.0296 128.81672 c 0,-21.54555 17.34607,-38.889527 38.89162,-38.889527 h 38.60039 l 0.176,-0.215806 H 710.50443 V 62.083704 C 710.50443,27.689807 682.81462,1.0727568e-6 648.42072,0 Z" />
+    </group>
+</vector>

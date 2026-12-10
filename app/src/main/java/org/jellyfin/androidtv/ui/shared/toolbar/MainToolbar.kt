@@ -53,6 +53,8 @@ enum class MainToolbarActiveButton {
 	LiveTv,
 	Multiview,
 	Pluto,
+	Samsung,
+	Rakuten,
 
 	None,
 }
@@ -134,27 +136,18 @@ private fun MainToolbar(
 					.focusRequester(focusRequester)
 			) {
 				ProvideTextStyle(JellyfinTheme.typography.default.copy(fontWeight = FontWeight.Bold)) {
-					Button(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Home) {
-								navigationRepository.navigate(
-									Destinations.home,
-									replace = true,
-								)
-							}
-						},
-						colors = if (activeButton == MainToolbarActiveButton.Home) activeButtonColors else ButtonDefaults.colors(),
-						content = { org.jellyfin.androidtv.tt.TtToolbarLabel(R.drawable.ic_tt_bar_home, org.jellyfin.androidtv.tt.BAR_HOME, stringResource(R.string.lbl_home)) }
-					)
-					Button(
-						onClick = {
-							if (activeButton != MainToolbarActiveButton.Search) {
-								navigationRepository.navigate(Destinations.search())
-							}
-						},
-						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
-						content = { org.jellyfin.androidtv.tt.TtToolbarLabel(R.drawable.ic_tt_bar_search, org.jellyfin.androidtv.tt.BAR_SEARCH, stringResource(R.string.lbl_search)) }
-					)
+					org.jellyfin.androidtv.tt.TtBarButton(
+						active = activeButton == MainToolbarActiveButton.Home,
+						activeButtonColors = activeButtonColors,
+						title = stringResource(R.string.lbl_home),
+						open = { navigationRepository.navigate(Destinations.home, replace = true) },
+					) { org.jellyfin.androidtv.tt.TtBarTile(R.drawable.ic_tt_bar_home, org.jellyfin.androidtv.tt.BAR_HOME) }
+					org.jellyfin.androidtv.tt.TtBarButton(
+						active = activeButton == MainToolbarActiveButton.Search,
+						activeButtonColors = activeButtonColors,
+						title = stringResource(R.string.lbl_search),
+						open = { navigationRepository.navigate(Destinations.search()) },
+					) { org.jellyfin.androidtv.tt.TtBarTile(R.drawable.ic_tt_bar_search, org.jellyfin.androidtv.tt.BAR_SEARCH) }
 					// Tuner-Tags: Live TV (Guide), Multiview und Senderliste direkt erreichbar
 					TtToolbarButtons(
 						activeButton = activeButton,

@@ -752,6 +752,8 @@
     <string name="tt_pluto">Pluto TV</string>
     <string name="tt_pluto_loading">Pluto TV wird geladen …</string>
     <string name="tt_pluto_error">Pluto TV konnte nicht geladen werden</string>
+    <string name="tt_fast_loading">%1$s wird geladen …</string>
+    <string name="tt_fast_error">%1$s konnte nicht geladen werden</string>
     <string name="tt_pluto_retry">Erneut versuchen</string>
     <string name="tt_pluto_channel_count">%1$d Sender</string>
     <string name="tt_pluto_remaining_min">noch %1$d Min.</string>

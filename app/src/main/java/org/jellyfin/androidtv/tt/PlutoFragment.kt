@@ -115,14 +115,25 @@ private data class PlutoPlaying(val category: String, val channelId: String)
  * OK spielt den Sender im Vollbild. Im Player schalten ▲▼ bzw. Kanal +/- innerhalb der Kategorie, OK blendet die
  * Infos ein, Zurück führt zur Liste. Läuft komplett ohne Jellyfin-Server (Streams direkt von Pluto).
  */
-class PlutoFragment : Fragment() {
+abstract class FastFragment(
+	private val provider: TtFastProvider,
+	private val button: MainToolbarActiveButton,
+) : Fragment() {
 	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?) = content {
-		PlutoScreen()
+		PlutoScreen(provider, button)
 	}
 }
 
+class PlutoFragment : FastFragment(TtPluto, MainToolbarActiveButton.Pluto)
+
+/** Tuner-Tags: Samsung TV Plus – gleicher Bildschirm wie Pluto TV. */
+class SamsungFragment : FastFragment(TtSamsungTv, MainToolbarActiveButton.Samsung)
+
+/** Tuner-Tags: Rakuten TV – gleicher Bildschirm wie Pluto TV. */
+class RakutenFragment : FastFragment(TtRakutenTv, MainToolbarActiveButton.Rakuten)
+
 @Composable
-private fun PlutoScreen() {
+private fun PlutoScreen(provider: TtFastProvider, button: MainToolbarActiveButton) {
 	var channels by remember { mutableStateOf<List<PlutoChannel>?>(null) }
 	var failed by remember { mutableStateOf(false) }
 	var loadTick by remember { mutableIntStateOf(0) }
@@ -140,10 +151,10 @@ private fun PlutoScreen() {
 	// ein Pluto-Sender läuft, damit Infoeinblendung und Liste aktuell bleiben
 	LaunchedEffect(loadTick) {
 		while (true) {
-			runCatching { TtPluto.load() }
+			runCatching { provider.load() }
 				.onSuccess { channels = it; failed = false }
 				.onFailure { if (channels == null) failed = true }
-			delay(TtPluto.RELOAD_MS)
+			delay(provider.reloadMs)
 		}
 	}
 	// Uhr für laufende Sendung / Restzeit
@@ -183,13 +194,13 @@ private fun PlutoScreen() {
 		val p = playing
 		if (p == null) {
 			Column(Modifier.fillMaxSize()) {
-				MainToolbar(MainToolbarActiveButton.Pluto)
+				MainToolbar(button)
 				val list = channels
 				when {
 					list == null && failed -> Column(
 						Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
 					) {
-						Text(stringResource(R.string.tt_pluto_error), color = Color.White, fontSize = 20.sp)
+						Text(stringResource(R.string.tt_fast_error, provider.title), color = Color.White, fontSize = 20.sp)
 						Spacer(Modifier.height(16.dp))
 						val retry = remember { FocusRequester() }
 						Button(onClick = { failed = false; loadTick++ }, modifier = Modifier.focusRequester(retry)) {
@@ -198,7 +209,7 @@ private fun PlutoScreen() {
 						LaunchedEffect(Unit) { runCatching { retry.requestFocus() } }
 					}
 					list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-						Text(stringResource(R.string.tt_pluto_loading), color = Grau, fontSize = 20.sp)
+						Text(stringResource(R.string.tt_fast_loading, provider.title), color = Grau, fontSize = 20.sp)
 					}
 					else -> PlutoBrowser(
 						categories = categories,
@@ -214,6 +225,7 @@ private fun PlutoScreen() {
 		} else {
 			val inCategory = categories.firstOrNull { it.first == p.category }?.second.orEmpty()
 			PlutoPlayer(
+				provider = provider,
 				channels = inCategory,
 				channelId = p.channelId,
 				onSwitch = { id -> playing = p.copy(channelId = id) },
@@ -424,6 +436,7 @@ private fun Progress(p: PlutoProgramme, now: Long, modifier: Modifier = Modifier
 @OptIn(UnstableApi::class)
 @Composable
 private fun PlutoPlayer(
+	provider: TtFastProvider,
 	channels: List<PlutoChannel>,
 	channelId: String,
 	onSwitch: (String) -> Unit,
@@ -445,7 +458,7 @@ private fun PlutoPlayer(
 
 	val player = remember {
 		// Pluto liefert HLS mit AES-128; Weiterleitungen zwischen den CDNs zulassen
-		val http = DefaultHttpDataSource.Factory().setUserAgent(TtPluto.USER_AGENT).setAllowCrossProtocolRedirects(true)
+		val http = DefaultHttpDataSource.Factory().setUserAgent(provider.userAgent).setAllowCrossProtocolRedirects(true)
 		ExoPlayer.Builder(context)
 			.setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(http))
 			.build()
@@ -492,8 +505,8 @@ private fun PlutoPlayer(
 	LaunchedEffect(channelId, restartTick) {
 		status = loadingText
 		runCatching {
-			if (freshSession) { freshSession = false; TtPluto.invalidateSession() }
-			val url = TtPluto.streamUrl(channelId)
+			if (freshSession) { freshSession = false; provider.invalidateSession() }
+			val url = provider.streamUrl(channelId)
 			player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
 			player.prepare()
 			player.play()
@@ -557,13 +570,13 @@ private fun PlutoPlayer(
 			color = Color(0xFFE5E7EB), fontSize = 20.sp,
 		)
 
-		if (showInfo && channel != null) PlayerInfo(channel, now, Modifier.align(Alignment.BottomCenter))
+		if (showInfo && channel != null) PlayerInfo(provider, channel, now, Modifier.align(Alignment.BottomCenter))
 	}
 }
 
 /** Infoeinblendung im Player: Logo, Sender, laufende Sendung mit Restzeit und Fortschritt, nächste Sendung. */
 @Composable
-private fun PlayerInfo(channel: PlutoChannel, now: Long, modifier: Modifier) {
+private fun PlayerInfo(provider: TtFastProvider, channel: PlutoChannel, now: Long, modifier: Modifier) {
 	val (current, next) = channel.nowNext(now)
 	Column(
 		modifier
@@ -583,8 +596,8 @@ private fun PlayerInfo(channel: PlutoChannel, now: Long, modifier: Modifier) {
 						modifier = Modifier.weight(1f, fill = false),
 					)
 					Spacer(Modifier.width(12.dp))
-					Box(Modifier.background(PlutoGelb, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 3.dp)) {
-						Image(painterResource(R.drawable.ic_tt_pluto_logo), null, modifier = Modifier.height(16.dp).width(21.dp))
+					Box(Modifier.background(provider.logoBackground, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 3.dp)) {
+						Image(painterResource(provider.logo), null, modifier = Modifier.height(provider.logoHeight.dp).width(provider.logoWidth.dp))
 					}
 					Spacer(Modifier.width(8.dp))
 					Text(channel.category, color = Grau, fontSize = 15.sp, maxLines = 1)

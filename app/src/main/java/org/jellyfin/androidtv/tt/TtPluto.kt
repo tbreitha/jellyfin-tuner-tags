@@ -46,7 +46,13 @@ data class PlutoChannel(
  * Sitzung, wie sie auch der Pluto-Webplayer holt (boot.pluto.tv, gilt einige Stunden) – sonst liefert Pluto nur eine
  * Sperrtafel. Die echte Stream-Adresse wird deshalb erst beim Abspielen mit gültiger Sitzung gebaut.
  */
-object TtPluto {
+object TtPluto : TtFastProvider {
+	override val title = "Pluto TV"
+	override val logo = R.drawable.ic_tt_pluto_logo
+	override val logoBackground = PlutoGelb
+	override val userAgent = USER_AGENT
+	override val reloadMs = RELOAD_MS
+
 	/** Programm deckt so viele Stunden ab; nachgeladen wird alle [RELOAD_MS]. */
 	private const val EPG_HOURS = 3L
 	const val RELOAD_MS = 2 * 60 * 60_000L
@@ -63,7 +69,7 @@ object TtPluto {
 	private class Session(val stitcher: String, val params: String, val token: String, val validUntil: Long)
 
 	/** Senderliste mit Programm der nächsten Stunden, sortiert nach Pluto-Nummer. */
-	suspend fun load(): List<PlutoChannel> = withContext(Dispatchers.IO) {
+	override suspend fun load(): List<PlutoChannel> = withContext(Dispatchers.IO) {
 		val now = Instant.now()
 		val api = "https://api.pluto.tv/v2/channels?start=${enc(now.toString())}&stop=${enc(now.plusSeconds(EPG_HOURS * 3600).toString())}"
 		val array = JSONArray(download(api))
@@ -85,13 +91,13 @@ object TtPluto {
 	}
 
 	/** Stream-Adresse eines Pluto-Senders mit gültiger Sitzung. */
-	suspend fun streamUrl(channelId: String): String = withContext(Dispatchers.IO) {
+	override suspend fun streamUrl(channelId: String): String = withContext(Dispatchers.IO) {
 		val s = session()
 		"${s.stitcher}/v2/stitch/hls/channel/$channelId/master.m3u8?${s.params}&jwt=${s.token}&masterJWTPassthrough=true"
 	}
 
 	/** Sitzung verwerfen (z. B. nach einem Abspielfehler) – die nächste Stream-Adresse holt eine neue. */
-	suspend fun invalidateSession() = mutex.withLock { session = null }
+	override suspend fun invalidateSession() = mutex.withLock { session = null }
 
 	private suspend fun session(): Session = mutex.withLock {
 		session?.takeIf { System.currentTimeMillis() < it.validUntil }?.let { return it }
