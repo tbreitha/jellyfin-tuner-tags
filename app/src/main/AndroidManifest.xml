@@ -145,6 +145,12 @@
             android:exported="false"
             android:label="RTL+-Anmeldung"
             android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+        <!-- Tuner-Tags: Joyn-Anmeldung (Login-Seite von Joyn, nur die Tokens bleiben in der App) -->
+        <activity
+            android:name="org.jellyfin.mobile.tt.auto.TtJoynLoginActivity"
+            android:exported="false"
+            android:label="Joyn-Anmeldung"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
         <!-- Tuner-Tags: eigene M3U-Listen für Android Auto (direkt, ohne Jellyfin-Server) -->
         <activity
             android:name="org.jellyfin.mobile.tt.auto.TtM3uListsActivity"

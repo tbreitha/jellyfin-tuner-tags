@@ -40,7 +40,7 @@ interface TtVodSource {
 }
 
 object TtVod {
-    val sources: List<TtVodSource> = listOf(TtNetzkino, TtJustWatch, TtRtlVod)
+    val sources: List<TtVodSource> = listOf(TtNetzkino, TtJustWatch, TtRtlVod, TtArdVod, TtZdfVod, TtJoynVod)
 
     fun source(id: String): TtVodSource? = sources.firstOrNull { it.id == id }
 

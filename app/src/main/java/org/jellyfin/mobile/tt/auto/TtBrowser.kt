@@ -120,12 +120,15 @@ class TtBrowser(private val live: TtLiveController) {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, RTL+ | Pluto TV, YouTube, Mediathek | Samsung TV Plus, Rakuten TV,
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, RTL+, ARD, ZDF, Joyn | Pluto TV, YouTube, Mediathek | Samsung TV Plus, Rakuten TV,
             // Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
             Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
             live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
-            Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true) { showRtl() },
+            Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true) { showProvider(TtRtl, TtRtlVod, "Sender des Abos mit laufender Sendung") },
+            Row(TtArd.LIST_NAME, image = { tileArd() }, browsable = true) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
+            Row(TtZdf.LIST_NAME, image = { tileZdf() }, browsable = true) { showProvider(TtZdf, TtZdfVod, "ZDF, ZDFneo, ZDFinfo, 3sat, phoenix, KiKA, arte") },
+            Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
             Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showFast(TtPluto) },
             Row("YouTube", image = { tileYouTube() }) {
                 close()
@@ -260,6 +263,9 @@ class TtBrowser(private val live: TtLiveController) {
     // Original-Logos (Wikimedia Commons) auf Markenfarbe, wie Pluto TV
     private fun tileSamsung() = live.logoTile(R.drawable.ic_tt_samsung_logo, Color.WHITE)
     private fun tileRakuten() = live.logoTile(R.drawable.ic_tt_rakuten_logo, Color.rgb(0xBF, 0x00, 0x00))
+    private fun tileArd() = live.logoTile(R.drawable.ic_tt_ard_logo, Color.rgb(0x00, 0x34, 0x80))
+    private fun tileZdf() = live.logoTile(R.drawable.ic_tt_zdf_logo, Color.rgb(0xFA, 0x7D, 0x19))
+    private fun tileJoyn() = live.logoTile(R.drawable.ic_tt_joyn_logo, Color.BLACK)
     private fun tileRtl() = live.logoTile(R.drawable.ic_tt_rtlplus_logo, Color.rgb(0x0A, 0x1F, 0x4D))
     private fun tileNetzkino() = live.logoTile(R.drawable.ic_tt_netzkino_logo, Color.rgb(0x69, 0xAB, 0xE7))
     private fun tileJustWatch() = live.logoTile(R.drawable.ic_tt_justwatch_logo, Color.rgb(0x0A, 0x1A, 0x2B))
@@ -269,14 +275,14 @@ class TtBrowser(private val live: TtLiveController) {
         showM3u(live.m3uLists().firstOrNull { source.isList(it.url) } ?: TtM3uList(source.listName, source.listUrl))
     }
 
-    /** RTL+: Live-TV (Sender des Abos) oder Mediathek (Serien, Folgen, Filme). */
-    private fun showRtl() {
-        push(Page(TtRtl.LIST_NAME, Kind.M3U))
+    /** Sender mit Live-TV und Mediathek (RTL+, ARD, ZDF, Joyn): Auswahl Live-TV oder Mediathek. */
+    private fun showProvider(fast: TtFastSource, vod: TtVodSource, liveText: String) {
+        push(Page(fast.listName, Kind.M3U))
         stack.last().rows = listOf(
-            Row("Live-TV", "Sender des Abos mit laufender Sendung", image = { live.tile(R.drawable.ic_tt_cat_live_tv, Color.rgb(0x03, 0x36, 0xEE), Color.rgb(0x02, 0x1F, 0x8A)) },
-                browsable = true, big = true, bigImage = true) { showFast(TtRtl) },
-            Row("Mediathek", "Serien, Folgen und Filme", image = { live.tile(R.drawable.ic_tt_library, Color.rgb(0x96, 0x24, 0xBB), Color.rgb(0x5B, 0x12, 0x73)) },
-                browsable = true, big = true, bigImage = true) { showLibrary(TtNode.Vod(TtRtlVod.id, "", TtRtlVod.name)) },
+            Row("Live-TV", liveText, image = { live.tile(R.drawable.ic_tt_cat_live_tv, Color.rgb(0x03, 0x36, 0xEE), Color.rgb(0x02, 0x1F, 0x8A)) },
+                browsable = true, big = true, bigImage = true) { showFast(fast) },
+            Row("Mediathek", "Serien, Folgen, Filme und Dokus", image = { live.tile(R.drawable.ic_tt_library, Color.rgb(0x96, 0x24, 0xBB), Color.rgb(0x5B, 0x12, 0x73)) },
+                browsable = true, big = true, bigImage = true) { showLibrary(TtNode.Vod(vod.id, "", vod.name)) },
         )
         refresh(scroll = true)
     }

@@ -48,7 +48,7 @@ internal class TtFastCache {
 
 object TtFast {
     /** Alle eingebauten Listen in der Reihenfolge der Übersicht. */
-    val sources: List<TtFastSource> = listOf(TtPluto, TtSamsung, TtRakuten, TtRtl)
+    val sources: List<TtFastSource> = listOf(TtPluto, TtSamsung, TtRakuten, TtRtl, TtArd, TtZdf, TtJoyn)
 
     fun list(url: String): TtFastSource? = sources.firstOrNull { it.isList(url) }
     fun channel(url: String): TtFastSource? = sources.firstOrNull { it.isChannel(url) }

@@ -105,6 +105,7 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     init {
         TtRtl.init(context)
+        TtJoynApi.init(context)
         renderer.scaleMode = prefs.getInt(KEY_SCALE, 0)
         // Größe der Auto-Anzeige einmal an den Server melden (Protokolle) – für die Fehlersuche ohne Auto
         renderer.onSurfaceInfo = { text ->

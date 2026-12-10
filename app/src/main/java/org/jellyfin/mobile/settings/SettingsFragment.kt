@@ -301,6 +301,26 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 false
             }
         }
+        pref(PREF_TT_JOYN_LOGIN) {
+            title = "Joyn-Anmeldung"
+            summary = "Mit dem eigenen Joyn-Konto (auch PLUS+) anmelden (Login-Seite von Joyn) – dann laufen im Auto die Sender und " +
+                "Inhalte des Kontos (Filme/Folgen bis 576p, live bis 720p)."
+            onClick {
+                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtJoynLoginActivity::class.java))
+                false
+            }
+        }
+        pref(PREF_TT_JOYN_LOGOUT) {
+            title = "Joyn abmelden"
+            summary = "Joyn-Anmeldung aus der App entfernen (im Auto dann nur frei verfügbare Inhalte)."
+            onClick {
+                startActivity(
+                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtJoynLoginActivity::class.java)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtJoynLoginActivity.EXTRA_LOGOUT, true),
+                )
+                false
+            }
+        }
         pref(PREF_TT_YOUTUBE_LOGIN) {
             title = "YouTube-Anmeldung"
             summary = "Einmal mit dem Google-Konto anmelden – dann sind YouTube-Abos, Verlauf und Premium auch im Auto da."
@@ -558,6 +578,8 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_TT_RTL_LOGIN = "pref_tt_rtl_login"
         const val PREF_TT_RTL_LOGOUT = "pref_tt_rtl_logout"
         const val PREF_TT_RTL_PROFILE = "pref_tt_rtl_profile"
+        const val PREF_TT_JOYN_LOGIN = "pref_tt_joyn_login"
+        const val PREF_TT_JOYN_LOGOUT = "pref_tt_joyn_logout"
         const val PREF_TT_M3U_LISTS = "pref_tt_m3u_lists"
         const val PREF_TT_YOUTUBE_LOGOUT = "pref_tt_youtube_logout"
         const val PREF_TT_INSTALL = "pref_tt_install"
