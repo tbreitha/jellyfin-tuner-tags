@@ -166,6 +166,25 @@ class TtLiveController(private val context: Context, private val where: String) 
         stopped = true
         renderer.setMessage(null)
         scope.launch { connect() }
+        resumeAfterVlcCrash()
+    }
+
+    /**
+     * libVLC ist mitten im Sender abgestürzt (bekannter Fehler im HLS-Teil von VLC 3, reißt die ganze App ab):
+     * beim Neustart innerhalb weniger Minuten denselben Sender gleich wieder starten statt der Übersicht.
+     */
+    private fun resumeAfterVlcCrash() {
+        if (!TtVlcPlayer.wasRunning(context)) return
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return
+        val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return
+        val exit = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() }.getOrNull() ?: return
+        if (exit.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) return
+        if (System.currentTimeMillis() - exit.timestamp > RESUME_AFTER_CRASH_MS) return
+        val recent = TtFavorites.recent(context)
+        val fav = recent.firstOrNull()?.takeIf { it.isM3u } ?: return
+        Timber.w("VLC-Absturz (%s) – %s läuft wieder an", exit.description, fav.name)
+        scope.launch { TtCrashReport.info(api, where, "VLC-Absturz: ${exit.description}\nSender: ${fav.name} (${fav.list})") }
+        playFav(fav, recent.filter { it.isM3u }, fav.list ?: "Zuletzt gesehen")
     }
 
     fun release() {
@@ -1201,6 +1220,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         const val FORWARD_MS = 30_000L
         const val BACK_MS = 10_000L
         private const val RESTART_MS = 5_000L
+        private const val RESUME_AFTER_CRASH_MS = 5 * 60_000L
         private const val COVER_HEIGHT = 600
         private val SCALE_NAMES = listOf("Bild einpassen", "Bild füllen (Ränder abgeschnitten)", "Bild strecken")
         const val PREF_DRIVE_LOCK = "pref_tt_drive_lock"

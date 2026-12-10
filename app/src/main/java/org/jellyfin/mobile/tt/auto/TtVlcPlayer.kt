@@ -143,6 +143,7 @@ class TtVlcPlayer(private val context: Context) {
         main.postDelayed(watchdog, WATCH_MS)
         requestFocus()
         Log.i(LOG_TAG, "VLC: Start ${url.substringBefore('?')}")
+        setRunning(context, true)
         p.play()
     }
 
@@ -178,6 +179,7 @@ class TtVlcPlayer(private val context: Context) {
 
     fun stop() {
         main.removeCallbacks(watchdog)
+        setRunning(context, false)
         val p = player ?: return
         player = null
         runCatching {
@@ -228,14 +230,30 @@ class TtVlcPlayer(private val context: Context) {
         focus = null
     }
 
-    private companion object {
-        const val LOG_TAG = "TtDirect"
+    companion object {
+        private const val LOG_TAG = "TtDirect"
+
+        /**
+         * Merker „VLC spielt“ – bleibt stehen, wenn libVLC die App abreißt (Absturz im HLS-Teil bei manchen
+         * Streams mit Werbeeinblendung), damit der Sender beim nächsten Start wieder anläuft.
+         */
+        private fun prefs(context: Context) = context.getSharedPreferences("tt_vlc", Context.MODE_PRIVATE)
+
+        private fun setRunning(context: Context, on: Boolean) = prefs(context).edit().putBoolean("running", on).apply()
+
+        /** VLC spielte, als die App zuletzt endete (Merker wird dabei gelöscht). */
+        fun wasRunning(context: Context): Boolean {
+            val p = prefs(context)
+            return p.getBoolean("running", false).also { if (it) p.edit().putBoolean("running", false).apply() }
+        }
+
         // etwas mehr Puffer als 1,5 s: überbrückt kurze Funklöcher unterwegs
-        const val CACHING_MS = 3000
-        const val WATCH_MS = 5_000L
-        const val STALL_MS = 20_000L
-        const val START_MS = 25_000L
-        const val DUCK_VOLUME = 30
-        const val FULL_VOLUME = 100
+        private const val CACHING_MS = 3000
+        private const val WATCH_MS = 5_000L
+        private const val STALL_MS = 20_000L
+        private const val START_MS = 25_000L
+        private const val DUCK_VOLUME = 30
+        private const val FULL_VOLUME = 100
     }
+
 }

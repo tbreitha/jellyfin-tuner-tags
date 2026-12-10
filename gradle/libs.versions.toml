@@ -52,7 +52,7 @@ androidx-mediarouter = "1.8.1"
 androidx-media3 = "1.8.0"
 androidx-car-app = "1.7.0"
 # Tuner-Tags: VLC für eigene M3U-Listen (IPTV-Streams, die Androids Decoder nicht abspielen)
-libvlc = "3.7.6"
+libvlc = "3.7.8"
 jellyfin-androidx-media = "1.8.0+1"
 playservices = "22.1.0"
 
