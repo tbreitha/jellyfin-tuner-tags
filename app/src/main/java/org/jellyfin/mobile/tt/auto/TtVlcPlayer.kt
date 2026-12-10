@@ -68,8 +68,13 @@ class TtVlcPlayer(private val context: Context) {
     var audioDelayMs: Int = 0
         set(value) {
             field = value
-            player?.audioDelay = value * 1000L
+            player?.let { applyAudioDelay(it) }
         }
+
+    private fun applyAudioDelay(p: MediaPlayer) {
+        val us = audioDelayMs * 1000L
+        if (p.audioDelay != us && !p.setAudioDelay(us)) Log.w(LOG_TAG, "VLC: Ton-Versatz nicht gesetzt")
+    }
 
     val isPlaying: Boolean get() = player?.isPlaying == true
 
@@ -102,7 +107,11 @@ class TtVlcPlayer(private val context: Context) {
                         onPlaying()
                     }
                 }
-                MediaPlayer.Event.Playing -> Log.i(LOG_TAG, "VLC: spielt")
+                MediaPlayer.Event.Playing, MediaPlayer.Event.ESAdded -> {
+                    // libVLC 3 übernimmt den Ton-Versatz nur bei laufendem Eingang – vor play() gesetzt geht er verloren
+                    if (e.type == MediaPlayer.Event.Playing) Log.i(LOG_TAG, "VLC: spielt")
+                    applyAudioDelay(p)
+                }
                 MediaPlayer.Event.EncounteredError -> {
                     Log.w(LOG_TAG, "VLC: Fehler bei ${url.substringBefore('?')}")
                     main.removeCallbacks(watchdog)
@@ -124,7 +133,6 @@ class TtVlcPlayer(private val context: Context) {
         }
         p.media = media
         media.release()
-        p.audioDelay = audioDelayMs * 1000L
         pausedByFocus = false
         lastTime = -1L
         lastProgressAt = android.os.SystemClock.elapsedRealtime()

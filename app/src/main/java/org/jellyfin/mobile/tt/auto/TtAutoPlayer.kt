@@ -56,11 +56,11 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /**
-     * Ton-Versatz in ms (-1000..+1000): + = Ton später, − = Ton früher (Bild wartet).
+     * Ton-Versatz in ms (-2000..+2000): + = Ton später, − = Ton früher (Bild wartet).
      * Gegen Verzögerung durch Autoradio/Funkadapter: negativen Wert wählen. Wirkt sofort.
      */
     @Volatile
-    var audioOffsetMs: Int = 0
+    var audioOffsetMs: Int = TtLiveTv.audioOffset(context)
 
     private val renderersFactory = object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? {
@@ -243,7 +243,21 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     // hängt der Stream (Puffern ohne Ende, z. B. Funkloch ohne Fehlermeldung)? -> wie ein Fehler behandeln
     private var stallJob: Job? = null
 
+    private val appPrefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+
+    /** Ton-Versatz am Handy geändert: sofort für ExoPlayer und VLC übernehmen. */
+    private val offsetListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == TtLiveTv.PREF_AUDIO_OFFSET) {
+            val ms = TtLiveTv.audioOffset(context)
+            scope.launch {
+                audioOffsetMs = ms
+                vlc.audioDelayMs = ms
+            }
+        }
+    }
+
     init {
+        appPrefs.registerOnSharedPreferenceChangeListener(offsetListener)
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Timber.e(error, "Auto-Wiedergabe")
@@ -637,6 +651,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
     }
 
     fun release() {
+        appPrefs.unregisterOnSharedPreferenceChangeListener(offsetListener)
         stop()
         vlc.release()
         player.release()

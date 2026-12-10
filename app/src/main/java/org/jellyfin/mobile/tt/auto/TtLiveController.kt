@@ -846,10 +846,10 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** Ton-Versatz ändern (wirkt sofort). */
     fun setAudioOffset(ms: Int) {
-        val t = tv ?: return
-        t.audioOffsetMs = ms
-        autoPlayer.audioOffsetMs = t.audioOffsetMs
-        autoPlayer.vlc.audioDelayMs = t.audioOffsetMs
+        TtLiveTv.setAudioOffset(context, ms)
+        val value = TtLiveTv.audioOffset(context)
+        autoPlayer.audioOffsetMs = value
+        autoPlayer.vlc.audioDelayMs = value
     }
 
     /** Qualität geändert: aktuellen Sender neu starten. */

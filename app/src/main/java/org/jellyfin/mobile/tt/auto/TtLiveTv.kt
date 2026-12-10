@@ -50,7 +50,7 @@ class TtLiveTv(context: Context, private val api: ApiClient, private val userId:
     // Ton-Versatz liegt in den App-Einstellungen (auch am Handy unter Einstellungen → Android Auto einstellbar)
     private val appPrefs = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
 
-    /** Ton-Versatz in ms (-1000..+1000, + = Ton später), gilt für alle Sender. */
+    /** Ton-Versatz in ms (-2000..+2000, + = Ton später), gilt für alle Sender. */
     var audioOffsetMs: Int
         get() = appPrefs.getInt(PREF_AUDIO_OFFSET, prefs.getInt(KEY_AUDIO_OFFSET, 0))
         set(value) = appPrefs.edit().putInt(PREF_AUDIO_OFFSET, value.coerceIn(-MAX_AUDIO_OFFSET, MAX_AUDIO_OFFSET)).apply()
@@ -162,8 +162,17 @@ class TtLiveTv(context: Context, private val api: ApiClient, private val userId:
         private const val KEY_BITRATE = "bitrate"
         private const val KEY_LAST = "last_channel"
         private const val KEY_AUDIO_OFFSET = "audio_offset_ms"
-        const val MAX_AUDIO_OFFSET = 1000
+        const val MAX_AUDIO_OFFSET = 2000
         const val PREF_AUDIO_OFFSET = "pref_tt_audio_offset_ms"
+
+        private fun appPrefs(context: Context) =
+            context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+
+        /** Ton-Versatz ohne angemeldeten Jellyfin-Benutzer (M3U, Pluto, Samsung …). */
+        fun audioOffset(context: Context): Int = appPrefs(context).getInt(PREF_AUDIO_OFFSET, 0).coerceIn(-MAX_AUDIO_OFFSET, MAX_AUDIO_OFFSET)
+
+        fun setAudioOffset(context: Context, ms: Int) =
+            appPrefs(context).edit().putInt(PREF_AUDIO_OFFSET, ms.coerceIn(-MAX_AUDIO_OFFSET, MAX_AUDIO_OFFSET)).apply()
 
         private val uhr: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 

@@ -215,7 +215,7 @@ class TtSettingsScreen(carContext: CarContext, private val live: TtLiveScreen) :
     override fun onGetTemplate(): Template {
         val tv = live.tv
         val bitrate = tv?.bitrate ?: TtLiveTv.DEFAULT_BITRATE
-        val offset = tv?.audioOffsetMs ?: 0
+        val offset = TtLiveTv.audioOffset(carContext)
         val items = ItemList.Builder()
             .addItem(
                 Row.Builder().setTitle("Qualität").addText("${bitrate / 1_000_000} Mbit/s").setBrowsable(true)
@@ -242,18 +242,17 @@ class TtSettingsScreen(carContext: CarContext, private val live: TtLiveScreen) :
     }
 }
 
-/** Tuner-Tags: Ton-Versatz -1000..+1000 ms einstellen (0 = Mitte), wirkt sofort. */
+/** Tuner-Tags: Ton-Versatz -2000..+2000 ms einstellen (0 = Mitte), wirkt sofort. */
 class TtAudioOffsetScreen(carContext: CarContext, private val live: TtLiveScreen) : Screen(carContext) {
     private fun change(delta: Int?) {
-        val tv = live.tv ?: return
-        val value = if (delta == null) 0 else (tv.audioOffsetMs + delta).coerceIn(-TtLiveTv.MAX_AUDIO_OFFSET, TtLiveTv.MAX_AUDIO_OFFSET)
+        val value = if (delta == null) 0 else (TtLiveTv.audioOffset(carContext) + delta).coerceIn(-TtLiveTv.MAX_AUDIO_OFFSET, TtLiveTv.MAX_AUDIO_OFFSET)
         live.setAudioOffset(value)
         invalidate()
     }
 
     @Suppress("DEPRECATION")
     override fun onGetTemplate(): Template {
-        val offset = live.tv?.audioOffsetMs ?: 0
+        val offset = TtLiveTv.audioOffset(carContext)
         val items = ItemList.Builder()
         for ((title, delta) in STEPS) {
             items.addItem(
@@ -271,10 +270,12 @@ class TtAudioOffsetScreen(carContext: CarContext, private val live: TtLiveScreen
 
     companion object {
         private val STEPS = listOf(
+            "Ton früher  −500 ms" to -500,
             "Ton früher  −100 ms" to -100,
             "Ton früher  −20 ms" to -20,
             "Ton später  +20 ms" to 20,
             "Ton später  +100 ms" to 100,
+            "Ton später  +500 ms" to 500,
             "Zurücksetzen (0 ms)" to null,
         )
 
