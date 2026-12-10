@@ -189,7 +189,7 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
             summary = "Aus – das Bild läuft auch während der Fahrt. Nur für Beifahrer und Mitfahrer hinten; " +
                 "der Fahrer darf während der Fahrt kein Video sehen (§ 23 Abs. 1a StVO)."
             summaryOn = "An – während der Fahrt nur Ton, das Bild kommt im Stand zurück. " +
-                "„Moviefy“ erkennt die Fahrt per GPS und braucht dafür den genauen Standort."
+                "„Watchify“ erkennt die Fahrt per GPS und braucht dafür den genauen Standort."
             defaultValue = false
             defaultOnCheckedChange { checked ->
                 if (checked && !hasFineLocation()) {
@@ -274,7 +274,7 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         pref(PREF_TT_RTL_LOGIN) {
             title = "RTL+-Anmeldung"
             summary = "Mit dem eigenen RTL+-Abo anmelden (Login-Seite von RTL) – dann laufen im Auto die RTL+-Sender des Abos " +
-                "(bis 720p). Moviefy zählt bei RTL+ als ein Gerät."
+                "(bis 720p). Watchify zählt bei RTL+ als ein Gerät."
             onClick {
                 startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtRtlLoginActivity::class.java))
                 false

@@ -41,7 +41,7 @@ class TtVoiceTest {
 
     @Test
     fun `Suchbegriff für die Mediathek ohne Füllwörter`() {
-        assertEquals("rosenheim cops", TtVoice.searchText("Spiele die Rosenheim-Cops auf Moviefy"))
+        assertEquals("rosenheim cops", TtVoice.searchText("Spiele die Rosenheim-Cops auf Watchify"))
         assertEquals("avatar", TtVoice.searchText("spiel Avatar"))
     }
 

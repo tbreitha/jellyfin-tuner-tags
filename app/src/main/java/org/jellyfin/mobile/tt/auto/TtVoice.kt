@@ -11,7 +11,7 @@ object TtVoice {
     // Füllwörter, die Assistant im Suchbegriff mitliefern kann
     private val FILLER = setOf(
         "spiele", "spiel", "starte", "start", "zeige", "zeig", "schalte", "schalt", "auf", "um", "ein", "an",
-        "den", "die", "das", "der", "sender", "kanal", "programm", "live", "fernsehen", "bitte", "jellyfin", "aa", "moviefy",
+        "den", "die", "das", "der", "sender", "kanal", "programm", "live", "fernsehen", "bitte", "jellyfin", "aa", "moviefy", "watchify",
         "play", "channel", "on",
     )
     private val QUALITY = setOf("hd", "sd", "fhd", "uhd", "4k", "hevc", "h265", "de", "ger", "deutsch")

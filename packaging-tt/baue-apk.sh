@@ -1,5 +1,5 @@
 #!/bin/bash
-# Baut die signierte Release-APK von "Jellyfin AA" (Handy/Tablet-App mit Android-Auto-Live-TV).
+# Baut die signierte Release-APK von "Watchify" (früher Moviefy bzw. Jellyfin AA) (Handy/Tablet-App mit Android-Auto-Live-TV).
 #   REV=<n> packaging-tt/baue-apk.sh          -> Version <basis>-aa.<n>
 # Umgebung: ABLAGE=<ordner> (Standard /mnt/data/Software/jellyfin-tuner-tags/android-aa, "-" = keine Ablage;
 #           vorhandene Dateien werden nie überschrieben), KEYS=<ordner mit jellyfin-tt.jks/.pass>
@@ -10,7 +10,7 @@ BASIS=2.7.1
 VERSION="$BASIS-aa.$REV"
 KEYS="${KEYS:-$HOME/.android-keys}"
 ABLAGE="${ABLAGE:-/mnt/data/Software/jellyfin-tuner-tags/android-aa}"
-DATEI="jellyfin-AA-${VERSION}.apk"
+DATEI="Watchify-${VERSION}.apk"
 if [ "$ABLAGE" != - ] && [ -e "$ABLAGE/$DATEI" ]; then echo "$DATEI liegt schon in $ABLAGE – REV erhöhen."; exit 1; fi
 
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"

@@ -18,7 +18,7 @@ object TtCrashReport {
     @Volatile private var installed = false
 
     private fun text(where: String, e: Throwable) =
-        "Moviefy – Android Auto\nZeit: ${LocalDateTime.now()}\nOrt: $where\n\n${e.stackTraceToString()}"
+        "Watchify – Android Auto\nZeit: ${LocalDateTime.now()}\nOrt: $where\n\n${e.stackTraceToString()}"
 
     /** Fehler melden (ohne Absturz). */
     suspend fun report(api: ApiClient, where: String, e: Throwable) {
@@ -30,7 +30,7 @@ object TtCrashReport {
     suspend fun info(api: ApiClient, where: String, text: String) {
         runCatching {
             withContext(Dispatchers.IO) {
-                ClientLogApi(api).logFile("Moviefy – Android Auto (Info)\nZeit: ${LocalDateTime.now()}\nOrt: $where\n\n$text")
+                ClientLogApi(api).logFile("Watchify – Android Auto (Info)\nZeit: ${LocalDateTime.now()}\nOrt: $where\n\n$text")
             }
         }
     }

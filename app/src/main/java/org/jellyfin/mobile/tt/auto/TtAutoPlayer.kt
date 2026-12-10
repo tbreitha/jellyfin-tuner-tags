@@ -340,7 +340,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
      */
     private val vodSourceFactory: MediaSource.Factory by lazy {
         val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
-            .setUserAgent(androidx.media3.common.util.Util.getUserAgent(context, "Moviefy"))
+            .setUserAgent(androidx.media3.common.util.Util.getUserAgent(context, "Watchify"))
             .setAllowCrossProtocolRedirects(true)
         androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
             .setDrmSessionManagerProvider { item -> widevineL3(item, http) }

@@ -765,18 +765,18 @@ class TtLiveController(private val context: Context, private val where: String) 
         autoPlayer.direct?.let { d ->
             takenOverDirect = d
             autoPlayer.stop()
-            renderer.setMessage("Läuft gerade in der anderen Ansicht von Moviefy.")
+            renderer.setMessage("Läuft gerade in der anderen Ansicht von Watchify.")
             return
         }
         autoPlayer.currentItem?.let { item ->
             takenOverMedia = item to autoPlayer.positionMs * 10_000
             autoPlayer.stop()
-            renderer.setMessage("Läuft gerade in der anderen Ansicht von Moviefy.")
+            renderer.setMessage("Läuft gerade in der anderen Ansicht von Watchify.")
             return
         }
         takenOver = autoPlayer.current
         autoPlayer.stop()
-        renderer.setMessage("Läuft gerade in der anderen Ansicht von Moviefy.")
+        renderer.setMessage("Läuft gerade in der anderen Ansicht von Watchify.")
     }
 
     /** Ansicht wieder sichtbar: war sie von der anderen Variante angehalten, Sender fortsetzen. */

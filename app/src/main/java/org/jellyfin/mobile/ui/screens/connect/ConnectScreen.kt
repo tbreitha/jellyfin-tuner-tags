@@ -70,7 +70,7 @@ fun LogoHeader() {
     CenterRow(
         modifier = Modifier.padding(vertical = 25.dp),
     ) {
-        // Moviefy: Logo-Kachel und Schriftzug (statt des Jellyfin-Logos – die App ist nicht die offizielle Jellyfin-App)
+        // Watchify: Logo-Kachel und Schriftzug (statt des Jellyfin-Logos – die App ist nicht die offizielle Jellyfin-App)
         Image(
             painter = painterResource(R.drawable.app_logo),
             modifier = Modifier

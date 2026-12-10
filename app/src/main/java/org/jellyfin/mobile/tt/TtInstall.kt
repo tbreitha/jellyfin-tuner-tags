@@ -93,7 +93,7 @@ object TtInstall {
         AlertDialog.Builder(activity)
             .setTitle("Android Auto: App falsch installiert")
             .setMessage(
-                "Moviefy wurde normal installiert. Im Auto erscheinen „Moviefy“ und „Moviefy Vollbild“ " +
+                "Watchify wurde normal installiert. Im Auto erscheinen „Watchify“ und „Watchify Vollbild“ " +
                     "dann nur mit AAWireless im Entwicklermodus – nicht per Kabel und nicht mit anderen Adaptern.\n\n" +
                     "Abhilfe: Einstellungen sichern (Einstellungen → Android Auto → Einstellungen exportieren), App deinstallieren " +
                     "und mit KingInstaller über Shizuku-Next neu installieren.",
@@ -160,7 +160,7 @@ object TtInstall {
             return
         }
         if (release == null) {
-            Toast.makeText(activity, "Moviefy ist aktuell (${BuildConfig.VERSION_NAME}).", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, "Watchify ist aktuell (${BuildConfig.VERSION_NAME}).", Toast.LENGTH_LONG).show()
             return
         }
         offer(activity, release, allowSkip = false)
