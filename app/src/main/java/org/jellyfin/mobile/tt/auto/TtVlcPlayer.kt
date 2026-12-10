@@ -73,7 +73,10 @@ class TtVlcPlayer(private val context: Context) {
 
     private fun applyAudioDelay(p: MediaPlayer) {
         val us = audioDelayMs * 1000L
-        if (p.audioDelay != us && !p.setAudioDelay(us)) Log.w(LOG_TAG, "VLC: Ton-Versatz nicht gesetzt")
+        if (p.audioDelay == us) return
+        val ok = p.setAudioDelay(us)
+        // Kontrolle: VLC meldet den übernommenen Wert zurück (0 = ohne laufenden Eingang nicht übernommen)
+        Log.i(LOG_TAG, "VLC: Ton-Versatz ${audioDelayMs} ms -> ${if (ok) "gesetzt" else "abgelehnt"}, VLC meldet ${p.audioDelay / 1000} ms")
     }
 
     val isPlaying: Boolean get() = player?.isPlaying == true
