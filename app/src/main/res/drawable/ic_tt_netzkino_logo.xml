@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tuner-Tags: Netzkino-Bildzeichen (Quelle: Wikimedia Commons „Netzkino Logo (2021).svg“), auf der Übersichtskachel auf Weiß -->
+<!-- Tuner-Tags: Netzkino-Bildzeichen (Quelle: Wikimedia Commons „Netzkino Logo (2021).svg“), ohne weißen Rand, auf der Übersichtskachel ganz in Netzkino-Blau #69ABE7 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="200.0dp"
     android:height="199.9dp"
     android:viewportWidth="105.954"
     android:viewportHeight="105.898">
     <group android:translateX="-0.000" android:translateY="-0.000">
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M105.954 87.107c0 10.378-8.413 18.791-18.79 18.791H18.79C8.413 105.897 0 97.485 0 87.107V18.79C0 8.413 8.413 0 18.79 0h68.374c10.377 0 18.79 8.413 18.79 18.79v68.317z" />
         <path
             android:fillColor="#69ABE7"
             android:pathData="M102.239 85.84c0 9.014-7.307 16.32-16.32 16.32H20.035c-9.013 0-16.32-7.307-16.32-16.32V20.057c0-9.013 7.307-16.32 16.32-16.32h65.884c9.013 0 16.32 7.307 16.32 16.32V85.84z" />

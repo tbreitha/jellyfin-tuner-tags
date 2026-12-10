@@ -13,7 +13,13 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** Tuner-Tags: abspielbarer Film eines kostenlosen Filmangebots (Adresse, Typ, ggf. Widevine-Lizenz). */
-class TtVodStream(val url: String, val mimeType: String? = null, val widevineLicenseUrl: String? = null)
+class TtVodStream(
+    val url: String,
+    val mimeType: String? = null,
+    val widevineLicenseUrl: String? = null,
+    /** Zusätzliche Kopfzeilen für die Lizenzanfrage (z. B. RTL+: x-dt-auth-token). */
+    val licenseHeaders: Map<String, String> = emptyMap(),
+)
 
 /**
  * Tuner-Tags: kostenloses Filmangebot ohne Jellyfin-Server (Netzkino, JustWatch TV). Wird wie die Mediathek
@@ -34,7 +40,7 @@ interface TtVodSource {
 }
 
 object TtVod {
-    val sources: List<TtVodSource> = listOf(TtNetzkino, TtJustWatch)
+    val sources: List<TtVodSource> = listOf(TtNetzkino, TtJustWatch, TtRtlVod)
 
     fun source(id: String): TtVodSource? = sources.firstOrNull { it.id == id }
 

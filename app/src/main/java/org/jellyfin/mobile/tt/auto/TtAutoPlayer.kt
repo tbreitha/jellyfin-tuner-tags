@@ -254,7 +254,7 @@ class TtAutoPlayer(context: Context) : KoinComponent {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && currentItem != null) onEnded()
                 stallJob?.cancel()
-                if (state == Player.STATE_BUFFERING && (current != null || currentItem != null)) {
+                if (state == Player.STATE_BUFFERING && (current != null || currentItem != null || (direct != null && vodPlaying))) {
                     stallJob = scope.launch {
                         delay(STALL_MS)
                         if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
@@ -364,7 +364,11 @@ class TtAutoPlayer(context: Context) : KoinComponent {
                     androidx.media3.exoplayer.drm.DummyExoMediaDrm()
                 }
             }
-            .build(androidx.media3.exoplayer.drm.HttpMediaDrmCallback(license, http))
+            .build(
+                androidx.media3.exoplayer.drm.HttpMediaDrmCallback(license, http).apply {
+                    drm.licenseRequestHeaders.forEach { (k, v) -> setKeyRequestProperty(k, v) }
+                },
+            )
     }
 
     /** Film eines kostenlosen Angebots (Netzkino, JustWatch TV) läuft – ohne Jellyfin-Server, nichts zu melden. */
@@ -376,11 +380,33 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         current = null
         currentItem = item
         vodPlaying = true
-        val metadata = MediaMetadata.Builder().setTitle(item.name).build()
-        val builder = MediaItem.Builder().setMediaId(item.id.toString()).setUri(stream.url).setMediaMetadata(metadata)
-        stream.mimeType?.let { builder.setMimeType(it) }
-        stream.widevineLicenseUrl?.let { builder.setDrmConfiguration(MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID).setLicenseUri(it).build()) }
         Timber.i("Auto-Film %s", stream.url.substringBefore('?'))
+        exoPlay(item.id.toString(), item.name, stream, startMs)
+    }
+
+    /**
+     * Sender einer eingebauten Liste mit Kopierschutz (RTL+) über ExoPlayer statt VLC; zählt wie ein M3U-Sender
+     * ([direct]: Kanal +/−, Favoriten, Infoleiste).
+     */
+    fun playDirectDrm(channel: TtM3uChannel, stream: TtVodStream) {
+        stop()
+        current = null
+        currentItem = null
+        direct = channel
+        vodPlaying = true
+        Timber.i("Auto-Sender (DRM) %s", stream.url.substringBefore('?'))
+        exoPlay(channel.url, channel.name, stream, 0)
+    }
+
+    private fun exoPlay(id: String, title: String?, stream: TtVodStream, startMs: Long) {
+        val metadata = MediaMetadata.Builder().setTitle(title).build()
+        val builder = MediaItem.Builder().setMediaId(id).setUri(stream.url).setMediaMetadata(metadata)
+        stream.mimeType?.let { builder.setMimeType(it) }
+        stream.widevineLicenseUrl?.let {
+            builder.setDrmConfiguration(
+                MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID).setLicenseUri(it).setLicenseRequestHeaders(stream.licenseHeaders).build(),
+            )
+        }
         openSession()
         // mehrsprachige Filme (JustWatch): deutschen Ton bevorzugen
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setPreferredAudioLanguage("de").build()
@@ -562,9 +588,11 @@ class TtAutoPlayer(context: Context) : KoinComponent {
         stallJob?.cancel()
         closeSession()
         if (direct != null) {
+            if (!vodPlaying) {
+                vlc.stop()
+                onVlcActive(false)
+            }
             direct = null
-            vlc.stop()
-            onVlcActive(false)
         }
         if (vodPlaying) {
             vodPlaying = false

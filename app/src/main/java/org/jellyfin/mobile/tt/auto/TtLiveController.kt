@@ -104,6 +104,7 @@ class TtLiveController(private val context: Context, private val where: String) 
     private var sensorMessage = DRIVING
 
     init {
+        TtRtl.init(context)
         renderer.scaleMode = prefs.getInt(KEY_SCALE, 0)
         // Größe der Auto-Anzeige einmal an den Server melden (Protokolle) – für die Fehlersuche ohne Auto
         renderer.onSurfaceInfo = { text ->
@@ -414,7 +415,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         if (fastEpgJob?.isActive == true) return
         fastEpgJob = scope.launch {
             while (true) {
-                kotlinx.coroutines.delay(FAST_EPG_REFRESH_MS)
+                kotlinx.coroutines.delay(fastPlaying()?.epgRefreshMs ?: break)
                 val source = fastPlaying() ?: break
                 val epg = runCatching { source.load().epg }.onFailure { Timber.w(it, "%s Programm", source.listName) }.getOrNull()
                 if (!epg.isNullOrEmpty() && fastPlaying() != null) {
@@ -454,14 +455,18 @@ class TtLiveController(private val context: Context, private val where: String) 
         if (fast != null) {
             // eingebaute Liste: Stream-Adresse erst jetzt holen (Sitzung, Weiterleitung, Abruf beim Anbieter)
             fastJob = scope.launch {
-                val url = runCatching { fast.streamUrl(channel.url) }.onFailure { Timber.w(it, fast.listName) }.getOrNull()
+                // mit Kopierschutz (RTL+): Stream samt Lizenz, Wiedergabe über ExoPlayer
+                val result = runCatching { if (fast.usesDrm) fast.playStream(channel.url) else TtVodStream(fast.streamUrl(channel.url)) }
+                    .onFailure { Timber.w(it, fast.listName) }
                 if (stopped || active !== this@TtLiveController) return@launch
-                if (url == null) {
+                val stream = result.getOrNull()
+                if (stream == null) {
                     renderer.hideLoading()
-                    renderer.setMessage("${fast.listName} gerade nicht erreichbar")
+                    val reason = result.exceptionOrNull()?.message?.takeIf { fast.usesDrm }
+                    renderer.setMessage(reason ?: "${fast.listName} gerade nicht erreichbar")
                     return@launch
                 }
-                autoPlayer.playDirect(channel, url)
+                if (fast.usesDrm) autoPlayer.playDirectDrm(channel, stream) else autoPlayer.playDirect(channel, stream.url)
                 onChanged()
                 keepFastEpgFresh()
             }
@@ -1227,7 +1232,6 @@ class TtLiveController(private val context: Context, private val where: String) 
         private const val MAX_RETRIES = 6
         private const val QUICK_CHECK_MS = 4_000L
         private const val SERVER_RETRY_MS = 15_000L
-        private const val FAST_EPG_REFRESH_MS = 2 * 60 * 60_000L
         private val RETRY_DELAYS = longArrayOf(1_500, 3_000, 5_000, 8_000, 12_000, 20_000)
         private const val STABLE_MS = 30_000L
     }

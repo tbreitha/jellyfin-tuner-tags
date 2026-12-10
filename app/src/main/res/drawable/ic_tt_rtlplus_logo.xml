@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tuner-Tags: RTL+-Logo (2021; Quelle: Wikimedia Commons „RTL+ Logo 2021.svg“), Plus in Weiß, auf der Übersichtskachel auf Marineblau #0A1F4D -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="29.2dp"
+    android:viewportWidth="528.9"
+    android:viewportHeight="77.3">
+    <path
+        android:fillColor="#0336EE"
+        android:pathData="M0,0h137.4v77.3H0z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M74.7,37.1c5.9,0,8.8-1.9,8.8-5.8s-2.9-5.7-8.8-5.7H48.8v11.5H74.7z M39.2,17.8h36.7c11.2,0,17.4,5,17.4,13.4c0,7.2-4.7,12-12.6,13.2l18,15.1H84.8L67.9,44.9H48.8v14.6h-9.6C39.2,59.5,39.2,17.8,39.2,17.8z" />
+    <path
+        android:fillColor="#03AAED"
+        android:pathData="M151.2,0h137.3v77.3H151.2z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M215.1,26 L190.9,26 L190.9,17.8 L248.8,17.8 L248.8,26 L224.6,26 L224.6,59.5 L215.1,59.5z" />
+    <path
+        android:fillColor="#9624BB"
+        android:pathData="M302.3,0h137.4v77.3H302.3z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M345.1,17.8 L354.7,17.8 L354.7,51.3 L397.1,51.3 L397.1,59.5 L345.1,59.5z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M528.9,33.6 L528.9,43.1 L506.6,43.1 L506.6,60.8 L495.9,60.8 L495.9,43.1 L473.6,43.1 L473.6,33.6 L495.9,33.6 L495.9,16.4 L506.6,16.4 L506.6,33.6z" />
+</vector>

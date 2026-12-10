@@ -271,6 +271,36 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        pref(PREF_TT_RTL_LOGIN) {
+            title = "RTL+-Anmeldung"
+            summary = "Mit dem eigenen RTL+-Abo anmelden (Login-Seite von RTL) – dann laufen im Auto die RTL+-Sender des Abos " +
+                "(bis 720p). Moviefy zählt bei RTL+ als ein Gerät."
+            onClick {
+                startActivity(Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtRtlLoginActivity::class.java))
+                false
+            }
+        }
+        pref(PREF_TT_RTL_PROFILE) {
+            title = "RTL+-Profil"
+            org.jellyfin.mobile.tt.auto.TtRtl.init(requireContext())
+            summary = org.jellyfin.mobile.tt.auto.TtRtl.profileName?.let { "Aktuell: $it – tippen zum Wechseln" }
+                ?: "Profil für Sender und Mediathek im Auto wählen (sonst das erste Profil des Kontos)."
+            onClick {
+                chooseRtlProfile()
+                false
+            }
+        }
+        pref(PREF_TT_RTL_LOGOUT) {
+            title = "RTL+ abmelden"
+            summary = "RTL+-Anmeldung aus der App entfernen (im Auto dann nur freie Sender wie ntv)."
+            onClick {
+                startActivity(
+                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtRtlLoginActivity::class.java)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtRtlLoginActivity.EXTRA_LOGOUT, true),
+                )
+                false
+            }
+        }
         pref(PREF_TT_YOUTUBE_LOGIN) {
             title = "YouTube-Anmeldung"
             summary = "Einmal mit dem Google-Konto anmelden – dann sind YouTube-Abos, Verlauf und Premium auch im Auto da."
@@ -488,12 +518,46 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         }
     }
 
+    /** RTL+-Profile des Kontos holen und eines wählen (gilt im Auto für Sender und Mediathek). */
+    private fun chooseRtlProfile() {
+        val rtl = org.jellyfin.mobile.tt.auto.TtRtl
+        val context = requireContext()
+        rtl.init(context)
+        if (!rtl.loggedIn) {
+            android.widget.Toast.makeText(context, "Zuerst bei RTL+ anmelden", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val profiles = runCatching { rtl.profiles() }.getOrNull().orEmpty()
+            if (profiles.isEmpty()) {
+                android.widget.Toast.makeText(context, "RTL+-Profile gerade nicht abrufbar", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val current = rtl.profileName
+            android.app.AlertDialog.Builder(context)
+                .setTitle("RTL+-Profil")
+                .setSingleChoiceItems(profiles.map { it.first }.toTypedArray(), profiles.indexOfFirst { it.first == current }) { dialog, which ->
+                    val (name, uid) = profiles[which]
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        rtl.setProfile(uid, name)
+                        android.widget.Toast.makeText(context, "RTL+-Profil: $name", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
     companion object {
         const val PREF_CATEGORY_MUSIC_PLAYER = "pref_category_music"
         const val PREF_CATEGORY_VIDEO_PLAYER = "pref_category_video"
         const val PREF_CATEGORY_DOWNLOADS = "pref_category_downloads"
         const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
         const val PREF_TT_YOUTUBE_LOGIN = "pref_tt_youtube_login"
+        const val PREF_TT_RTL_LOGIN = "pref_tt_rtl_login"
+        const val PREF_TT_RTL_LOGOUT = "pref_tt_rtl_logout"
+        const val PREF_TT_RTL_PROFILE = "pref_tt_rtl_profile"
         const val PREF_TT_M3U_LISTS = "pref_tt_m3u_lists"
         const val PREF_TT_YOUTUBE_LOGOUT = "pref_tt_youtube_logout"
         const val PREF_TT_INSTALL = "pref_tt_install"

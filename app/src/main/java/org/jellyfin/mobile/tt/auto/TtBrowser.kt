@@ -120,11 +120,12 @@ class TtBrowser(private val live: TtLiveController) {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen | Pluto TV, YouTube, Mediathek | Samsung TV Plus, Rakuten TV,
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, RTL+ | Pluto TV, YouTube, Mediathek | Samsung TV Plus, Rakuten TV,
             // Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
             Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
             live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
+            Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true) { showRtl() },
             Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showFast(TtPluto) },
             Row("YouTube", image = { tileYouTube() }) {
                 close()
@@ -259,12 +260,25 @@ class TtBrowser(private val live: TtLiveController) {
     // Original-Logos (Wikimedia Commons) auf Markenfarbe, wie Pluto TV
     private fun tileSamsung() = live.logoTile(R.drawable.ic_tt_samsung_logo, Color.WHITE)
     private fun tileRakuten() = live.logoTile(R.drawable.ic_tt_rakuten_logo, Color.rgb(0xBF, 0x00, 0x00))
-    private fun tileNetzkino() = live.logoTile(R.drawable.ic_tt_netzkino_logo, Color.WHITE)
+    private fun tileRtl() = live.logoTile(R.drawable.ic_tt_rtlplus_logo, Color.rgb(0x0A, 0x1F, 0x4D))
+    private fun tileNetzkino() = live.logoTile(R.drawable.ic_tt_netzkino_logo, Color.rgb(0x69, 0xAB, 0xE7))
     private fun tileJustWatch() = live.logoTile(R.drawable.ic_tt_justwatch_logo, Color.rgb(0x0A, 0x1A, 0x2B))
 
     /** Eingebaute Liste (Pluto TV, Samsung TV Plus, Rakuten TV) direkt aus der Übersicht – gespeicherte Liste (Name wie am Handy) oder die eingebaute. */
     private fun showFast(source: TtFastSource) {
         showM3u(live.m3uLists().firstOrNull { source.isList(it.url) } ?: TtM3uList(source.listName, source.listUrl))
+    }
+
+    /** RTL+: Live-TV (Sender des Abos) oder Mediathek (Serien, Folgen, Filme). */
+    private fun showRtl() {
+        push(Page(TtRtl.LIST_NAME, Kind.M3U))
+        stack.last().rows = listOf(
+            Row("Live-TV", "Sender des Abos mit laufender Sendung", image = { live.tile(R.drawable.ic_tt_cat_live_tv, Color.rgb(0x03, 0x36, 0xEE), Color.rgb(0x02, 0x1F, 0x8A)) },
+                browsable = true, big = true, bigImage = true) { showFast(TtRtl) },
+            Row("Mediathek", "Serien, Folgen und Filme", image = { live.tile(R.drawable.ic_tt_library, Color.rgb(0x96, 0x24, 0xBB), Color.rgb(0x5B, 0x12, 0x73)) },
+                browsable = true, big = true, bigImage = true) { showLibrary(TtNode.Vod(TtRtlVod.id, "", TtRtlVod.name)) },
+        )
+        refresh(scroll = true)
     }
 
     /** Symbol für eine Kategorie einer eingebauten Liste nach Stichworten im Namen (sonst Fernseher). */
@@ -361,7 +375,9 @@ class TtBrowser(private val live: TtLiveController) {
     /** Mediathek an Stelle [node] öffnen (Startseite: neu beginnen). */
     fun showLibrary(node: TtNode = TtNode.Root) {
         val last = stack.lastOrNull()?.kind
-        if (last != Kind.HOME && (node === TtNode.Root || last != Kind.LIBRARY)) stack.clear()
+        // aus der Übersicht bzw. der RTL+-Auswahl geöffnet: „zurück“ führt wieder dorthin
+        val keep = last == Kind.HOME || (node is TtNode.Vod && last == Kind.M3U)
+        if (!keep && (node === TtNode.Root || last != Kind.LIBRARY)) stack.clear()
         push(Page(node.title, Kind.LIBRARY, node))
         val page = stack.last()
         live.loadEntries(node) { entries ->
