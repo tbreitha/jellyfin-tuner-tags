@@ -436,6 +436,8 @@ class TtSurfaceRenderer(
         // während der Fahrt: YouTube abdecken (Ton läuft weiter)
         v.cover.visibility = if (videoHidden && youtube != null) View.VISIBLE else View.GONE
         val shown = flashText ?: message
+        // Senderliste/Übersicht halbtransparent, solange ein Bild läuft und kein Hinweis darunter steht
+        browser?.setSeeThrough(message.isNullOrBlank() && !videoHidden && youtube == null)
         v.message.text = shown
         v.message.visibility = if (shown.isNullOrBlank()) View.GONE else View.VISIBLE
         v.loading.visibility = if (loadingName != null) View.VISIBLE else View.GONE

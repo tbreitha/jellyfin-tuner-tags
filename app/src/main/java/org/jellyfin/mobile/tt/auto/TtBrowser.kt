@@ -548,6 +548,19 @@ class TtBrowser(private val live: TtLiveController) {
         render(scroll = true)
     }
 
+    // Läuft ein Bild, liegt die Liste halbtransparent darüber (etwa 50 % abgedunkelt, das Programm bleibt sichtbar).
+    // Sonst deckend, damit Hinweise im Bild („Gestoppt …“, Fahrt, Fehler) nicht durchscheinen.
+    private var seeThrough = false
+
+    private fun background() = if (seeThrough) Color.argb(0x80, 0, 0, 0) else Color.rgb(0x0B, 0x12, 0x20)
+
+    /** Vom Renderer: Bild sichtbar und kein Hinweis darüber? */
+    fun setSeeThrough(on: Boolean) {
+        if (on == seeThrough) return
+        seeThrough = on
+        panel?.setBackgroundColor(background())
+    }
+
     /** Ränder (freier Bereich neben den Knöpfen von Android Auto). */
     fun setMargins(left: Int, top: Int, right: Int, bottom: Int) {
         val p = panel ?: return
@@ -703,6 +716,8 @@ class TtBrowser(private val live: TtLiveController) {
     private fun text(context: Context, size: Float, color: Int) = TextView(context).apply {
         setTextColor(color)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+        // Schatten: Schrift bleibt auch über hellem Bild lesbar (Liste ist beim Abspielen halbtransparent)
+        setShadowLayer(dp(context, 3).toFloat(), 0f, dp(context, 1).toFloat(), Color.argb(0xE6, 0, 0, 0))
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -781,8 +796,7 @@ class TtBrowser(private val live: TtLiveController) {
         }
         val p = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // deckend: Hinweise im Bild („Gestoppt …“) scheinen nicht durch
-            setBackgroundColor(Color.rgb(0x0B, 0x12, 0x20))
+            setBackgroundColor(background())
             addView(header)
             addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             isClickable = true
