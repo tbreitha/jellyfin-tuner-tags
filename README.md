@@ -1,8 +1,8 @@
 > **Watchify ATV – früher „Jellyfin TT“ (Zweig `android-tv`):** Tuner-Tags-Variante mit Kanalansicht, Senderleiste,
-> Multiview, Timeshift, Aufnahme aus dem EPG und Pluto TV. Beschreibung: [Tuner-Tags-README](https://github.com/tbreitha/jellyfin-tuner-tags#android-tv-app-moviefy-atv),
+> Multiview, Timeshift, Aufnahme aus dem EPG, Pluto TV, Samsung TV Plus und Rakuten TV. Beschreibung: [Tuner-Tags-README](https://github.com/tbreitha/jellyfin-tuner-tags#android-tv-app-watchify-atv),
 > Downloads: [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases).
 >
-> <img alt="Watchify ATV – Pluto TV" src="https://raw.githubusercontent.com/tbreitha/jellyfin-tuner-tags/tuner-tags/docs/screenshots/moviefy-atv-pluto.png" width="70%"/>
+> <img alt="Watchify ATV – Samsung TV Plus" src="https://raw.githubusercontent.com/tbreitha/jellyfin-tuner-tags/tuner-tags/docs/screenshots/watchify-atv-samsung.png" width="70%"/>
 
 <h1 align="center">Jellyfin for Android TV</h1>
 <h3 align="center">Part of the <a href="https://jellyfin.org">Jellyfin Project</a></h3>
