@@ -941,7 +941,8 @@ class TtLiveController(private val context: Context, private val where: String) 
         if (node is TtNode.Vod) {
             val source = TtVod.source(node.source) ?: return onLoaded(emptyList())
             scope.launch {
-                onLoaded(runCatching { source.entries(node.key) }.onFailure { Timber.e(it, "%s %s", source.name, node.title) }.getOrNull())
+                val search = node.key.takeIf { it.startsWith(TtVod.SEARCH) }?.removePrefix(TtVod.SEARCH)
+                onLoaded(runCatching { if (search != null) source.search(search) else source.entries(node.key) }.onFailure { Timber.e(it, "%s %s", source.name, node.title) }.getOrNull())
             }
             return
         }

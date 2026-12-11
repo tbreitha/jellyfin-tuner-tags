@@ -37,12 +37,21 @@ interface TtVodSource {
     suspend fun stream(item: UUID): TtVodStream?
 
     fun owns(item: UUID): Boolean
+
+    /** Hat eine eigene Suche ([search])? */
+    val searchable: Boolean get() = false
+
+    /** Suchergebnisse (Sendungen, Serien, Filme, Folgen) zu [query]. */
+    suspend fun search(query: String): List<TtEntry> = emptyList()
 }
 
 object TtVod {
     val sources: List<TtVodSource> = listOf(TtNetzkino, TtJustWatch, TtRtlVod, TtArdVod, TtZdfVod, TtJoynVod)
 
     fun source(id: String): TtVodSource? = sources.firstOrNull { it.id == id }
+
+    /** Schlüssel-Vorsatz für Suchergebnisse in [TtNode.Vod.key]. */
+    const val SEARCH = "\u0000search:"
 
     /** Film aus einem der Angebote (nicht aus Jellyfin)? */
     fun owns(item: UUID): Boolean = sources.any { it.owns(item) }

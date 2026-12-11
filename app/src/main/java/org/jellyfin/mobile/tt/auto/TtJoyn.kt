@@ -283,6 +283,18 @@ object TtJoynVod : TtVodSource {
 
     override suspend fun stream(item: UUID): TtVodStream? = videos[item]?.let { TtJoynApi.stream(it, live = false) }
 
+    override val searchable = true
+
+    /** Suche der Webseite: Serien und Filme. */
+    override suspend fun search(query: String): List<TtEntry> {
+        val data = TtJoynApi.gql(
+            "query S(\$t:String!){ search(term:\$t){ results{ __typename ... on Series{ id title path $IMG } ... on Movie{ id title path $IMG video{ id duration } } } } }",
+            JSONObject().put("t", query),
+        )
+        val results = data.optJSONObject("search")?.optJSONArray("results") ?: return emptyList()
+        return (0 until results.length()).mapNotNull { results.optJSONObject(it)?.let(::entry) }
+    }
+
     override suspend fun entries(key: String): List<TtEntry> {
         val (kind, arg) = key.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         return when (kind) {

@@ -104,8 +104,15 @@ class TtBrowser(private val live: TtLiveController) {
     /** Liste offen? */
     val isOpen: Boolean get() = stack.isNotEmpty()
 
-    /** Zeigt gerade die Jellyfin-Mediathek (mit Suche)? Netzkino/JustWatch TV nicht. */
-    val inLibrary: Boolean get() = stack.lastOrNull()?.let { it.kind == Kind.LIBRARY && it.node !is TtNode.Vod } == true
+    /** Zeigt gerade eine Mediathek mit Suche (Jellyfin, RTL+, Joyn, ARD, ZDF)? Netzkino/JustWatch TV nicht. */
+    val inLibrary: Boolean get() = stack.lastOrNull()?.let { it.kind == Kind.LIBRARY && searchable(it.node) } == true
+
+    /** Hinweis im Suchfeld: Jellyfin-Mediathek bzw. Name des Angebots. */
+    val searchHint: String
+        get() = (stack.lastOrNull()?.node as? TtNode.Vod)?.let { TtVod.source(it.source)?.name }?.let { "$it durchsuchen" }
+            ?: "Filme, Serien, Musik suchen"
+
+    private fun searchable(node: TtNode?): Boolean = node !is TtNode.Vod || TtVod.source(node.source)?.searchable == true
 
     /** Geöffnet/geschlossen/andere Seite (Knöpfe anpassen). */
     var onChanged: () -> Unit = {}
@@ -408,7 +415,11 @@ class TtBrowser(private val live: TtLiveController) {
 
     fun search(query: String) {
         if (query.isBlank()) return
-        showLibrary(TtNode.Search(query.trim()))
+        val q = query.trim()
+        // in RTL+, Joyn, ARD, ZDF: deren eigene Suche; sonst die Jellyfin-Mediathek
+        val vod = stack.lastOrNull()?.node as? TtNode.Vod
+        if (vod != null) return showLibrary(TtNode.Vod(vod.source, TtVod.SEARCH + q, "„$q“"))
+        showLibrary(TtNode.Search(q))
     }
 
     /** Eine Seite zurück; false = war schon die erste (dann geschlossen). */
@@ -556,7 +567,7 @@ class TtBrowser(private val live: TtLiveController) {
         actionView?.apply {
             when (page.kind) {
                 Kind.CHANNELS -> { text = "Liste wechseln"; visibility = View.VISIBLE }
-                Kind.LIBRARY -> visibility = if (page.node is TtNode.Vod) View.GONE else { text = "Suchen"; View.VISIBLE }
+                Kind.LIBRARY -> visibility = if (!searchable(page.node)) View.GONE else { text = "Suchen"; View.VISIBLE }
                 Kind.TAGS, Kind.HOME, Kind.M3U, Kind.FAV -> visibility = View.GONE
             }
         }

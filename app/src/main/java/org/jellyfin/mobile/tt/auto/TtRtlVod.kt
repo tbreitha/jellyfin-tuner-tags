@@ -32,6 +32,22 @@ object TtRtlVod : TtVodSource {
 
     override fun owns(item: UUID) = clips.containsKey(item)
 
+    override val searchable = true
+
+    /** Suche der Webseite (Reihe „Video & TV“; Podcasts und Hörbücher bleiben draußen). */
+    override suspend fun search(query: String): List<TtEntry> {
+        val blocks = TtRtl.layout("frontspace/search", query = query).optJSONArray("blocks") ?: return emptyList()
+        val result = ArrayList<TtEntry>()
+        val seen = HashSet<String>()
+        for (i in 0 until blocks.length()) {
+            val content = blocks.optJSONObject(i)?.optJSONObject("content") ?: continue
+            val title = content.optJSONObject("title")?.optString("long").orEmpty()
+            if (title.contains("Podcast", ignoreCase = true) || title.contains("Hörb", ignoreCase = true)) continue
+            entries(content.optJSONArray("items") ?: continue).forEach { e -> if (seen.add(e.first)) result += e.second }
+        }
+        return result
+    }
+
     override suspend fun stream(item: UUID): TtVodStream? = clips[item]?.let { TtRtl.stream("video", it) }
 
     override suspend fun entries(key: String): List<TtEntry> = when {

@@ -154,12 +154,25 @@ object TtArdVod : TtVodSource {
 
     private const val PAGE_SIZE = 48
     private const val MAX_PAGES = 6
+    private const val SEARCH_SHOWS = 12
 
     private val items = ConcurrentHashMap<UUID, String>()
 
     override fun owns(item: UUID) = items.containsKey(item)
 
     override suspend fun stream(item: UUID): TtVodStream? = items[item]?.let { withContext(Dispatchers.IO) { TtArdApi.stream(it) } }
+
+    override val searchable = true
+
+    /** Suche der Mediathek: erst passende Sendungen, dann einzelne Videos (spielen nacheinander). */
+    override suspend fun search(query: String): List<TtEntry> = withContext(Dispatchers.IO) {
+        val q = TtArdApi.enc(query)
+        val shows = runCatching { teasers(TtArdApi.get("widgets/ard/search/grouping?searchString=$q&pageNumber=0&pageSize=$SEARCH_SHOWS")) }
+            .onFailure { timber.log.Timber.w(it, "ARD Suche Sendungen") }.getOrDefault(emptyList())
+        val videos = teasers(TtArdApi.get("widgets/ard/search/vod?searchString=$q&pageNumber=0&pageSize=$PAGE_SIZE"))
+        val queue = videos.mapNotNull { it.play }
+        shows + if (queue.size < 2) videos else videos.map { e -> if (e.play != null) TtEntry(e.title, e.subtitle, e.imageId, e.imageUrl, play = e.play, queue = queue) else e }
+    }
 
     override suspend fun entries(key: String): List<TtEntry> = withContext(Dispatchers.IO) {
         when {

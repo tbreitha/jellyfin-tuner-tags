@@ -194,6 +194,7 @@ object TtZdfVod : TtVodSource {
     private const val START = "mt2025-startseite-100"
     private const val APP_ID = "zdf-web-8ef5208b"
     private const val MAX_PAGES = 6
+    private const val SEARCH_RESULTS = 40
 
     private val templates = ConcurrentHashMap<UUID, String>()
 
@@ -215,6 +216,18 @@ object TtZdfVod : TtVodSource {
     /** Kategorie-Inhalte sind nur Sendungen/Filme (ISmartCollection) – ohne Video-/Sammlungs-Fragmente. */
     private const val META_ITEM = "__typename ... on ISmartCollection{ canonical title collectionType teaser{ imageWithoutLogo{ layouts{ dim384X216 } } } } " +
         "... on MovieSmartCollection{ video{ canonical title teaser{ description } currentMedia{ nodes{ ptmdTemplate ... on VodMedia{ duration } } } } }"
+
+    override val searchable = true
+
+    /** Suche der Mediathek: Sendungen, Serien, Filme, Videos. */
+    override suspend fun search(query: String): List<TtEntry> = withContext(Dispatchers.IO) {
+        val data = TtZdfApi.gql(
+            "query S(\$q:String!){ searchDocuments(query:\$q, first:$SEARCH_RESULTS){ results{ item{ $ITEM } } } }",
+            JSONObject().put("q", query),
+        )
+        val results = data.optJSONObject("searchDocuments")?.optJSONArray("results") ?: JSONArray()
+        queue((0 until results.length()).mapNotNull { results.optJSONObject(it)?.optJSONObject("item")?.let(::entry) })
+    }
 
     override suspend fun entries(key: String): List<TtEntry> = withContext(Dispatchers.IO) {
         val (kind, arg) = key.split(':', limit = 2).let { it[0] to it.getOrElse(1) { "" } }

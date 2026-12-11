@@ -243,7 +243,7 @@ class TtProjectionActivity : CarActivity() {
     /** Suche: Textfeld oben, Eingabe über die Tastatur von Android Auto (nur im Stand). */
     private fun openSearch(library: Boolean = false) {
         searchLibrary = library
-        searchText.hint = if (library) "Filme, Serien, Musik suchen" else "YouTube durchsuchen"
+        searchText.hint = if (library) live.browser.searchHint else "YouTube durchsuchen"
         searchBar.visibility = View.VISIBLE
         searchText.setText("")
         runCatching { a().startInput(searchText) }.onFailure { live.renderer.setMessage("Tastatur nicht verfügbar") }

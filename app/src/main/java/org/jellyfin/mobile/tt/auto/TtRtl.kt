@@ -201,16 +201,17 @@ object TtRtl : TtFastSource {
      * Seite laden: [path] z. B. „live/rtlde_ntv“, „folder/150“, „program/7968“, „alias/home“. Kommt statt des Inhalts
      * die Profilauswahl (angemeldet, noch kein Profil), wird das erste Profil (Hauptprofil) genommen und neu geladen.
      */
-    internal suspend fun layout(path: String, blockPage: Int = 1, retry: Boolean = true): JSONObject {
+    internal suspend fun layout(path: String, blockPage: Int = 1, retry: Boolean = true, query: String? = null): JSONObject {
         val jwt = bedrockToken()
+        val search = query?.let { "&query=${enc(it)}" }.orEmpty()
         val json = withContext(Dispatchers.IO) {
-            JSONObject(get("$LAYOUT/$path/layout?nbPages=2&blockPage=$blockPage", mapOf("Authorization" to "Bearer $jwt")))
+            JSONObject(get("$LAYOUT/$path/layout?nbPages=2&blockPage=$blockPage$search", mapOf("Authorization" to "Bearer $jwt")))
         }
         if (retry && loggedIn) {
             profilesOf(json).firstOrNull()?.let { (name, uid) ->
                 Timber.i("RTL+: Profilauswahl – nehme das erste Profil")
                 setProfile(uid, name)
-                return layout(path, blockPage, retry = false)
+                return layout(path, blockPage, retry = false, query = query)
             }
         }
         return json
