@@ -746,10 +746,22 @@ class TtBrowser(private val live: TtLiveController) {
             val target = childAt(x, y, except = d)
             if (target != null) {
                 val to = indexOfChild(target)
+                // alte Plätze merken, damit die anderen Kacheln sichtbar nachrücken (statt zu springen)
+                val before = (0 until childCount).map(::getChildAt).associateWith { it.left to it.top }
                 removeViewInLayout(d)
                 addViewInLayout(d, to, d.layoutParams ?: generateDefaultLayoutParams(), true)
-                measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-                layout(left, top, right, bottom)
+                // Plätze sofort neu verteilen (layout() allein wird übersprungen, wenn sich die Größe nicht ändert)
+                onLayout(true, left, top, right, bottom)
+                for ((v, pos) in before) {
+                    if (v === d) continue
+                    val dx = (pos.first - v.left).toFloat()
+                    val dy = (pos.second - v.top).toFloat()
+                    if (dx != 0f || dy != 0f) {
+                        v.translationX = dx
+                        v.translationY = dy
+                        v.animate().translationX(0f).translationY(0f).setDuration(150).start()
+                    }
+                }
             }
             d.translationX = x - (d.left + d.width / 2f)
             d.translationY = y - (d.top + d.height / 2f)
