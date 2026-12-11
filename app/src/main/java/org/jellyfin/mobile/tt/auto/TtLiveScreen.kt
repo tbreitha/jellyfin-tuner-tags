@@ -180,7 +180,7 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
     private fun youtubeTemplate(): Template {
         val strip = ActionStrip.Builder()
             .addAction(action(R.drawable.ic_tt_tv, "TV") { live.closeYouTube() })
-            .addAction(action(R.drawable.ic_tt_search) { screenManager.push(TtYouTubeSearchScreen(carContext) { q -> live.youtube.search(q) }) })
+            .addAction(action(R.drawable.ic_tt_search) { screenManager.push(TtYouTubeSearchScreen(carContext, live.youtube.searchHint) { q -> live.youtube.search(q) }) })
             .addAction(action(R.drawable.ic_tt_scroll_up) { live.youtube.scroll(-SCROLL_PX) })
             .addAction(action(R.drawable.ic_tt_scroll_down) { live.youtube.scroll(SCROLL_PX) })
             .build()
@@ -190,6 +190,8 @@ class TtLiveScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycl
                 ActionStrip.Builder()
                     .addAction(action(R.drawable.ic_tt_stop) { live.stopToHome() })
                     .addAction(action(R.drawable.ic_tt_back) { if (!live.youtube.back()) live.youtube.home() })
+                    // Abspielen/Pause (YouTube und Prime Video, wirkt auf das Video der Seite)
+                    .addAction(action(R.drawable.ic_tt_pause) { live.youtube.togglePlay() })
                     .addAction(Action.PAN)
                     .build(),
             )

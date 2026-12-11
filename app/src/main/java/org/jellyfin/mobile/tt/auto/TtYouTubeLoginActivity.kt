@@ -24,8 +24,11 @@ class TtYouTubeLoginActivity : ComponentActivity() {
         TtYouTube.configure(web)
         web.webViewClient = WebViewClient()
         setContentView(web)
-        if (prime) {
-            // Prime Video (Versuch): Desktop-Seite, Widevine freigeben – Abspielen lässt sich hier am Handy gleich testen
+        if (prime && intent.getBooleanExtra(EXTRA_LOGOUT, false)) {
+            TtYouTube.applyUserAgent(web, TtYouTube.PRIME_HOME)
+            TtYouTube.removePrimeCookies { web.loadUrl(TtYouTube.PRIME_HOME) }
+        } else if (prime) {
+            // Prime Video: Desktop-Seite, Widevine freigeben – Abspielen lässt sich hier am Handy gleich testen
             TtYouTube.applyUserAgent(web, TtYouTube.PRIME_HOME)
             web.webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) = TtYouTube.grantProtectedMedia(request)

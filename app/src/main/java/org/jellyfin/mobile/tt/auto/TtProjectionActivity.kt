@@ -243,7 +243,7 @@ class TtProjectionActivity : CarActivity() {
     /** Suche: Textfeld oben, Eingabe über die Tastatur von Android Auto (nur im Stand). */
     private fun openSearch(library: Boolean = false) {
         searchLibrary = library
-        searchText.hint = if (library) live.browser.searchHint else "YouTube durchsuchen"
+        searchText.hint = if (library) live.browser.searchHint else live.youtube.searchHint
         searchBar.visibility = View.VISIBLE
         searchText.setText("")
         runCatching { a().startInput(searchText) }.onFailure { live.renderer.setMessage("Tastatur nicht verfügbar") }
@@ -347,6 +347,7 @@ class TtProjectionActivity : CarActivity() {
             add(button(R.drawable.ic_tt_tv, "Live-TV") { live.closeYouTube() })
             add(button(R.drawable.ic_tt_search, "Suche") { openSearch(library = false) })
             add(button(R.drawable.ic_tt_back, "Zurück") { if (!live.youtube.back()) live.youtube.home() })
+            add(button(R.drawable.ic_tt_pause, "Abspielen/Pause") { live.youtube.togglePlay() })
             add(button(R.drawable.ic_tt_stop, "Stopp") { live.stopToHome() })
             visibility = View.GONE
         }

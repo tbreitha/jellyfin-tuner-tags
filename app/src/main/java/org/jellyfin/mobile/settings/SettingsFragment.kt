@@ -330,12 +330,24 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
             }
         }
         pref(PREF_TT_PRIME_LOGIN) {
-            title = "Prime Video anmelden (Test)"
-            summary = "Versuch: offizieller Web-Player von Amazon. Hier anmelden und gleich am Handy einen Film starten."
+            title = "Prime Video-Anmeldung"
+            summary = "Einmal mit dem Amazon-Konto anmelden – dann läuft Prime Video mit deinem Abo auch im Auto (im Stand). Hier kannst du auch gleich einen Film testen."
             onClick {
                 startActivity(
                     Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
                         .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_PRIME, true),
+                )
+                false
+            }
+        }
+        pref(PREF_TT_PRIME_LOGOUT) {
+            title = "Prime Video abmelden"
+            summary = "Amazon-Anmeldung aus der App entfernen (YouTube bleibt angemeldet)."
+            onClick {
+                startActivity(
+                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_PRIME, true)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
                 )
                 false
             }
@@ -587,6 +599,7 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
         const val PREF_TT_YOUTUBE_LOGIN = "pref_tt_youtube_login"
         const val PREF_TT_PRIME_LOGIN = "pref_tt_prime_login"
+        const val PREF_TT_PRIME_LOGOUT = "pref_tt_prime_logout"
         const val PREF_TT_RTL_LOGIN = "pref_tt_rtl_login"
         const val PREF_TT_RTL_LOGOUT = "pref_tt_rtl_logout"
         const val PREF_TT_RTL_PROFILE = "pref_tt_rtl_profile"

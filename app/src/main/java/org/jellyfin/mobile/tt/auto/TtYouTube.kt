@@ -56,12 +56,20 @@ class TtYouTube {
         container = null
     }
 
+    /** Gerade Prime Video statt YouTube (gleiche Fläche)? */
+    val prime: Boolean get() = isPrime(lastUrl)
+
+    /** Hinweis im Suchfeld passend zur offenen Seite. */
+    val searchHint: String get() = if (prime) "Prime Video durchsuchen" else "YouTube durchsuchen"
+
     fun search(query: String) {
         if (query.isBlank()) return
-        load("https://m.youtube.com/results?search_query=" + Uri.encode(query.trim()))
+        val q = Uri.encode(query.trim())
+        load(if (prime) PRIME_SEARCH + q else "https://m.youtube.com/results?search_query=$q")
     }
 
-    fun home() = load(HOME)
+    /** Startseite der gerade offenen Seite (YouTube bzw. Prime Video). */
+    fun home() = load(if (prime) PRIME_HOME else HOME)
 
     fun load(url: String) {
         lastUrl = url
@@ -149,7 +157,7 @@ class TtYouTube {
 
             override fun onHideCustomView() = exitFullscreen()
 
-            // Prime Video (Versuch): Kopierschutz-Modul von Android (Widevine) nur für Amazon freigeben
+            // Prime Video: Kopierschutz-Modul von Android (Widevine) nur für Amazon freigeben
             override fun onPermissionRequest(request: PermissionRequest) = grantProtectedMedia(request)
         }
     }
@@ -158,8 +166,27 @@ class TtYouTube {
         const val HOME = "https://m.youtube.com"
         const val LOGIN = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F"
 
-        /** Prime Video (Versuch): offizieller Web-Player von Amazon, angemeldet mit dem eigenen Abo. */
+        /**
+         * Prime Video: offizieller Web-Player von Amazon, angemeldet mit dem eigenen Abo (Anmeldung am Handy).
+         * Entschlüsselung macht Android selbst (Widevine) – nichts wird umgangen; Bild wie YouTube nur im Stand.
+         */
         const val PRIME_HOME = "https://www.primevideo.com/"
+        const val PRIME_SEARCH = "https://www.primevideo.com/search?phrase="
+
+        /** Prime-Video-Anmeldung entfernen (nur Amazon-Cookies, YouTube bleibt angemeldet). */
+        fun removePrimeCookies(done: () -> Unit = {}) {
+            val cm = CookieManager.getInstance()
+            for (site in listOf("primevideo.com", "amazon.de", "amazon.com")) {
+                for (url in listOf("https://www.$site", "https://$site")) {
+                    cm.getCookie(url)?.split(";")?.map { it.substringBefore("=").trim() }?.filter { it.isNotEmpty() }?.forEach { name ->
+                        cm.setCookie(url, "$name=; Max-Age=0; Path=/")
+                        cm.setCookie(url, "$name=; Max-Age=0; Path=/; Domain=.$site")
+                    }
+                }
+            }
+            cm.flush()
+            done()
+        }
 
         fun isPrime(url: String?): Boolean = isPrimeHost(url?.let { Uri.parse(it).host }.orEmpty())
 

@@ -127,11 +127,17 @@ class TtBrowser(private val live: TtLiveController) {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, RTL+, Joyn, ARD Mediathek, ZDF Mediathek, Mediathek (Jellyfin),
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, Prime Video, RTL+, Joyn, ARD Mediathek, ZDF Mediathek, Mediathek (Jellyfin),
             // Pluto TV, YouTube, Samsung TV Plus, Rakuten TV, Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
             Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
             live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
+            // Prime Video: offizieller Web-Player von Amazon in der YouTube-Fläche (Anmeldung in den Einstellungen am Handy)
+            Row("Prime Video", image = { tilePrime() }) {
+                close()
+                if (!live.youtube.prime) live.youtube.load(TtYouTube.PRIME_HOME)
+                live.openYouTube()
+            },
             Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true) { showProvider(TtRtl, TtRtlVod, "Sender des Abos mit laufender Sendung") },
             Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
             Row("ARD Mediathek", image = { tileArd() }, browsable = true) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
@@ -143,12 +149,7 @@ class TtBrowser(private val live: TtLiveController) {
                 if (TtYouTube.isPrime(live.youtube.lastUrl)) live.youtube.load(TtYouTube.HOME)
                 live.openYouTube()
             },
-            // Versuch: offizieller Web-Player von Prime Video in der YouTube-Fläche
-            Row("Prime Video (Test)", image = { tilePrime() }) {
-                close()
-                live.youtube.load(TtYouTube.PRIME_HOME)
-                live.openYouTube()
-            },
+
             Row(TtSamsung.LIST_NAME, image = { tileSamsung() }, browsable = true) { showFast(TtSamsung) },
             Row(TtRakuten.LIST_NAME, image = { tileRakuten() }, browsable = true) { showFast(TtRakuten) },
             Row(TtNetzkino.name, image = { tileNetzkino() }, browsable = true) { showLibrary(TtNode.Vod(TtNetzkino.id, "", TtNetzkino.name)) },
@@ -272,7 +273,7 @@ class TtBrowser(private val live: TtLiveController) {
     private fun tileRecent() = live.tile(R.drawable.ic_tt_history, Color.rgb(0x60, 0xA5, 0xFA), Color.rgb(0x1D, 0x4E, 0xD8))
     private fun tileTv() = live.tile(R.drawable.ic_tt_tv, Color.rgb(0xFB, 0x92, 0x3C), Color.rgb(0xC2, 0x41, 0x0C))
     private fun tileLibrary() = live.tile(R.drawable.ic_tt_library, Color.rgb(0xAA, 0x5C, 0xC3), Color.rgb(0x00, 0xA4, 0xDC))
-    private fun tilePrime() = live.tile(R.drawable.ic_tt_library, Color.rgb(0x1A, 0x98, 0xFF), Color.rgb(0x0F, 0x17, 0x1E))
+    private fun tilePrime() = live.logoTile(R.drawable.ic_tt_prime_logo, Color.rgb(0x00, 0xA8, 0xE1))
     private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
     private fun tilePluto() = live.logoTile(R.drawable.ic_tt_pluto_logo, Color.rgb(0xFF, 0xF2, 0x00))
     // Original-Logos (Wikimedia Commons) auf Markenfarbe, wie Pluto TV
