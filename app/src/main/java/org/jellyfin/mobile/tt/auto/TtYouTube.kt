@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -38,6 +39,7 @@ class TtYouTube {
         val wv = create(context)
         webView = wv
         parent.addView(wv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        applyUserAgent(wv, lastUrl)
         wv.loadUrl(lastUrl)
     }
 
@@ -63,6 +65,7 @@ class TtYouTube {
 
     fun load(url: String) {
         lastUrl = url
+        webView?.let { applyUserAgent(it, url) }
         webView?.loadUrl(url)
     }
 
@@ -124,6 +127,7 @@ class TtYouTube {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // nur YouTube/Google im Fenster; Fremdlinks (z. B. Werbung, App-Store) nicht öffnen
                 val host = request.url.host.orEmpty()
+                if (isPrimeHost(host)) return false
                 return !(host.endsWith("youtube.com") || host.endsWith("google.com") || host.endsWith("youtu.be") ||
                     host.endsWith("gstatic.com") || host.endsWith("googleusercontent.com") || host.endsWith("google.de"))
             }
@@ -144,12 +148,46 @@ class TtYouTube {
             }
 
             override fun onHideCustomView() = exitFullscreen()
+
+            // Prime Video (Versuch): Kopierschutz-Modul von Android (Widevine) nur für Amazon freigeben
+            override fun onPermissionRequest(request: PermissionRequest) = grantProtectedMedia(request)
         }
     }
 
     companion object {
         const val HOME = "https://m.youtube.com"
         const val LOGIN = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F"
+
+        /** Prime Video (Versuch): offizieller Web-Player von Amazon, angemeldet mit dem eigenen Abo. */
+        const val PRIME_HOME = "https://www.primevideo.com/"
+
+        fun isPrime(url: String?): Boolean = isPrimeHost(url?.let { Uri.parse(it).host }.orEmpty())
+
+        fun isPrimeHost(host: String): Boolean =
+            PRIME_HOSTS.any { host == it || host.endsWith(".$it") }
+
+        private val PRIME_HOSTS = listOf(
+            "primevideo.com", "amazon.de", "amazon.com", "amazon.co.uk", "amazonvideo.com", "media-amazon.com",
+            "ssl-images-amazon.com", "a2z.com", "aiv-cdn.net", "aiv-delivery.net", "amazon-adsystem.com",
+        )
+
+        /** Widevine-Freigabe nur für Amazon-Seiten, alles andere ablehnen. */
+        fun grantProtectedMedia(request: PermissionRequest) {
+            val wanted = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
+            if (wanted.isNotEmpty() && isPrimeHost(request.origin.host.orEmpty())) request.grant(wanted.toTypedArray())
+            else request.deny()
+        }
+
+        /** Amazon leitet Handy-Browser auf die App um – für Prime Video als Desktop-Chrome melden. */
+        fun applyUserAgent(wv: WebView, url: String) {
+            val default = WebSettings.getDefaultUserAgent(wv.context)
+            wv.settings.userAgentString = if (isPrime(url)) desktopUserAgent(default) else chromeUserAgent(default)
+        }
+
+        fun desktopUserAgent(default: String): String {
+            val chrome = Regex("Chrome/([\\d.]+)").find(default)?.groupValues?.get(1) ?: "131.0.0.0"
+            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chrome Safari/537.36"
+        }
 
         /** Gemeinsame Einstellungen (auch für die Anmeldung am Handy). */
         @SuppressLint("SetJavaScriptEnabled")

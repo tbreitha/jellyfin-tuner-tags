@@ -2,6 +2,8 @@ package org.jellyfin.mobile.tt.auto
 
 import android.os.Bundle
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -16,14 +18,24 @@ class TtYouTubeLoginActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "YouTube-Anmeldung"
+        val prime = intent.getBooleanExtra(EXTRA_PRIME, false)
+        title = if (prime) "Prime Video-Anmeldung" else "YouTube-Anmeldung"
         web = WebView(this)
         TtYouTube.configure(web)
         web.webViewClient = WebViewClient()
         setContentView(web)
-        web.loadUrl(if (intent.getBooleanExtra(EXTRA_LOGOUT, false)) TtYouTube.HOME else TtYouTube.LOGIN)
-        if (intent.getBooleanExtra(EXTRA_LOGOUT, false)) {
-            CookieManager.getInstance().removeAllCookies { web.loadUrl(TtYouTube.HOME) }
+        if (prime) {
+            // Prime Video (Versuch): Desktop-Seite, Widevine freigeben – Abspielen lässt sich hier am Handy gleich testen
+            TtYouTube.applyUserAgent(web, TtYouTube.PRIME_HOME)
+            web.webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest) = TtYouTube.grantProtectedMedia(request)
+            }
+            web.loadUrl(TtYouTube.PRIME_HOME)
+        } else {
+            web.loadUrl(if (intent.getBooleanExtra(EXTRA_LOGOUT, false)) TtYouTube.HOME else TtYouTube.LOGIN)
+            if (intent.getBooleanExtra(EXTRA_LOGOUT, false)) {
+                CookieManager.getInstance().removeAllCookies { web.loadUrl(TtYouTube.HOME) }
+            }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -44,5 +56,6 @@ class TtYouTubeLoginActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_LOGOUT = "logout"
+        const val EXTRA_PRIME = "prime"
     }
 }
