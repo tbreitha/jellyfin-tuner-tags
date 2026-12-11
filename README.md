@@ -1,18 +1,22 @@
 # Jellyfin Tuner-Tags
 
 Eigene Variante von **Jellyfin 12.4** (Server + Weboberfläche) mit Erweiterungen für Live TV,
-einer Seitenleiste im Emby-Stil und einigen Fehlerbehebungen. Ausgeliefert als **eigenständiges
-Ubuntu-Paket** (Server, Web, FFmpeg und alle Bibliotheken in einem `.deb`) und als **Docker-Image**.
-Dazu gibt es die passende **Android-TV-App „Moviefy ATV“** (früher „Jellyfin TT“) für die Bedienung mit der Fernbedienung
-und **„Moviefy“** für Handy, Tablet und **Android Auto** (Live TV, eigene M3U-Listen, Pluto TV, YouTube und Mediathek im Auto).
+einer Seitenleiste im Emby-Stil, einer Playlist-Werkstatt für Musik und einigen Fehlerbehebungen. Ausgeliefert als
+**eigenständiges Ubuntu-Paket** (Server, Web, FFmpeg und alle Bibliotheken in einem `.deb`) und als **Docker-Image**.
+Dazu gibt es zwei Apps:
+
+- **„Watchify ATV“** (früher Moviefy ATV bzw. Jellyfin TT) für Android TV und Fire TV – Bedienung mit der Fernbedienung,
+  Live TV wie beim Sat-Receiver, dazu Pluto TV, Samsung TV Plus und Rakuten TV.
+- **„Watchify“** (früher Moviefy bzw. Jellyfin AA) für Handy, Tablet und **Android Auto** – Live TV, eigene M3U-Listen,
+  kostenlose Sender, ARD/ZDF/RTL+/Joyn, **Prime Video**, **Disney+**, YouTube und die Jellyfin-Mediathek im Auto.
 
 | | |
 |---|---|
 | Server (dieses Repo) | Zweig `tuner-tags` |
 | Weboberfläche | [jellyfin-web-tuner-tags](https://github.com/tbreitha/jellyfin-web-tuner-tags), Zweig `tuner-tags` |
-| Android-TV-App „Moviefy ATV“ | Zweig [`android-tv`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-tv) |
-| Handy/Android-Auto-App „Moviefy“ | Zweig [`android-aa`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-aa) – Installation fürs Auto: [ANDROID-AUTO.md](https://github.com/tbreitha/jellyfin-tuner-tags/blob/android-aa/ANDROID-AUTO.md) |
-| Pakete | [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) – `.deb`, Docker-Image (`.tar.zst`), `compose.yaml`, TV-App und Handy-/Auto-App (`.apk`) |
+| Android-TV-App „Watchify ATV“ | Zweig [`android-tv`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-tv) |
+| Handy-/Android-Auto-App „Watchify“ | Zweig [`android-aa`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-aa) – Installation fürs Auto: [ANDROID-AUTO.md](https://github.com/tbreitha/jellyfin-tuner-tags/blob/android-aa/ANDROID-AUTO.md) |
+| Pakete | [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) – je App eigene Releases (Server `…-tunertagsN`, Fernseher `…-tt.N`, Handy/Auto `…-aa.N`), jeweils die letzten 5 |
 
 ## Funktionen
 
@@ -60,7 +64,7 @@ und **„Moviefy“** für Handy, Tablet und **Android Auto** (Live TV, eigene M
 Voraussetzung: Ubuntu 22.04 oder neuer, amd64. Keine weiteren Paketquellen nötig.
 
 ```sh
-# Paket aus den Releases laden, z. B. tunertags28
+# Paket aus den Releases laden (neueste Version: tunertags28)
 sudo dpkg -i jellyfin-tuner-tags_12.4.0+tunertags28_amd64.deb
 ```
 
@@ -92,58 +96,109 @@ docker compose up -d
 - Hardware-Transkodierung (Intel/AMD): `/dev/dri` durchreichen und die GID der Gruppe `render` per `group_add`.
 - Details: [packaging/tuner-tags-docker/README.md](packaging/tuner-tags-docker/README.md)
 
-## Android-TV-App „Moviefy ATV“
+## Android-TV-App „Watchify ATV“
 
-![Obere Leiste von Moviefy ATV](docs/screenshots/moviefy-atv-leiste.png)
-
-![Pluto TV in Moviefy ATV: Kategorien und Sender mit Programm](docs/screenshots/moviefy-atv-pluto.png)
+![Obere Leiste von Watchify ATV: Startseite, Suche, Live TV, Multiview, Pluto TV, Samsung TV Plus, Rakuten TV](docs/screenshots/watchify-atv-leiste.png)
 
 Basiert auf [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv) 0.20.1 und nutzt die
 Erweiterungen dieses Servers. **Eine App für alle Geräte:** auf dem Fernseher die TV-Oberfläche, auf Handy und Tablet
-(Touch) die Weboberfläche des Servers im Vollbild – beim ersten Start wird nach der Serveradresse gefragt. Wird **neben** der offiziellen App installiert (eigene App-Kennung `de.koweco.jellyfin.tv`).
+(Touch) die Weboberfläche des Servers im Vollbild – beim ersten Start wird nach der Serveradresse gefragt. Wird
+**neben** der offiziellen App installiert (eigene App-Kennung `de.koweco.jellyfin.tv`).
 
-- **Live TV öffnet die Kanalansicht:** Senderlogos im 5:3-Format, laufende Sendung mit Uhrzeit und Fortschritt;
-  nach dem Schauen steht der Fokus wieder auf dem zuletzt gesehenen Sender.
-- **Senderleiste beim Fernsehen:** Zurück blendet links eine halbtransparente Senderliste ein (Logo, laufende und
-  nächste Sendung); ▲▼ wählen, OK schaltet um, zweimal Zurück führt zur Kanalansicht.
-- **Kanal +/−** schaltet in der gewählten Liste weiter (bei offener Senderleiste: seitenweise blättern),
-  **0** springt zum zuletzt gesehenen Sender (hin und her), **Zifferntasten** wählen die Sendernummer.
-- **Infoleiste wie beim Sat-Receiver:** nach jedem Umschalten unten mittig Logo, Nummer und Name, laufende Sendung
-  mit Fortschritt, nächste Sendung mit Startzeit, gewählte Liste und Uhrzeit.
+**Live TV wie beim Sat-Receiver**
+- **Kanalansicht:** Senderlogos im 5:3-Format, laufende Sendung mit Uhrzeit und Fortschritt; nach dem Schauen steht der
+  Fokus wieder auf dem zuletzt gesehenen Sender.
+- **Tasten beim Fernsehen:** OK = Infokasten, ▲▼ = Sender wechseln, ◀ = Senderliste, ▶ = Player-Leiste,
+  Zurück = beenden. **Kanal +/−** schaltet in der gewählten Liste weiter, **0** springt zum zuletzt gesehenen Sender,
+  **Zifferntasten** wählen die Sendernummer.
+- **Senderliste links** über dem laufenden Bild (halbtransparent mit Verlauf): Logo, laufende und nächste Sendung;
+  ▶ öffnet das **Programm (EPG)** des markierten Senders, OK auf einer Sendung zeigt die **Sendungsdetails**
+  (Bild, ganzer Text).
+- Aus den Sendungsdetails: **umschalten**, **erinnern** (Hinweis kurz vor Beginn), **aufnehmen** bzw.
+  **Serie aufnehmen** über den DVR des Servers.
+- **Infoleiste** nach jedem Umschalten unten mittig: Logo, Nummer und Name, laufende Sendung mit Fortschritt,
+  nächste Sendung, gewählte Liste und Uhrzeit.
+- **Timeshift:** Live TV anhalten und innerhalb der laufenden Sitzung zurückspulen.
+- **Schnelles Umschalten:** Die Nachbarsender werden im Hintergrund vorbereitet.
 - **Senderliste wählen** (Tuner-Tags, z. B. IPTV/SAT) – Kanäle, Guide und Übersicht zeigen nur diese Liste.
-- **Multiview** in der oberen Leiste: zwei Sender nebeneinander, ◀ ▶ wechselt Bild und Ton, OK öffnet die
-  Senderauswahl mit Logo und EPG.
+- **Multiview:** zwei Sender nebeneinander, ◀ ▶ wechselt Bild und Ton, OK öffnet die Senderauswahl mit Logo und EPG.
 - **Ausweichsender** über den Server (Schalter in den Live-TV-Einstellungen des Servers).
-- **Pluto TV** in der oberen Leiste: Kategorien und Sender mit Logo und Programm, direkt von Pluto (ohne Server).
-- **Timeshift, Aufnahme aus dem EPG und Erinnerungen** für Live TV; **Update-Funktion** über die Releases.
 
-**Installation:** `jellyfin-tt-tv_<version>.apk` aus den Releases auf den Fernseher bringen (USB-Stick mit Dateimanager,
-„Downloader“-App oder `adb install jellyfin-tt-tv_<version>.apk`) und installieren; „Unbekannte Quellen“ muss für die
+**Kostenlose Sender ohne Jellyfin-Server**
+
+![Samsung TV Plus in Watchify ATV: Kategorien und Sender mit Programm](docs/screenshots/watchify-atv-samsung.png)
+
+- **Pluto TV**, **Samsung TV Plus** und **Rakuten TV** haben je einen eigenen Knopf in der oberen Leiste:
+  Kategorien links (eigenes Symbol je Kategorie), Sender rechts mit Logo, laufender Sendung, Restzeit und Fortschritt.
+- Im Player ▲▼ bzw. Kanal +/− innerhalb der Kategorie, OK = Infoeinblendung. Die Streams kommen direkt vom Anbieter.
+
+**Sonstiges**
+- Obere Leiste mit farbigen Symbolkacheln (Startseite, Suche, Live TV, Multiview, Pluto TV, Samsung TV Plus, Rakuten TV).
+- Wechselnde Film- und Serien-Hintergründe, wenn ein Element kein eigenes Hintergrundbild hat.
+- **Update-Funktion:** sucht beim Start (höchstens alle 12 Stunden) und unter Einstellungen → „Nach Updates suchen“
+  in den Releases nach einer neueren Version.
+
+**Installation:** `Watchify-ATV_<version>.apk` aus den Releases auf den Fernseher bringen (USB-Stick mit Dateimanager,
+„Downloader“-App oder `adb install Watchify-ATV_<version>.apk`) und installieren; „Unbekannte Quellen“ muss für die
 installierende App erlaubt sein. Bauen: Zweig `android-tv`, `REV=<n> packaging-tt/baue-apk.sh` (JDK 21, Android-SDK,
 eigener Signierschlüssel).
 
-## Handy- und Android-Auto-App „Moviefy“
+## Handy- und Android-Auto-App „Watchify“
 
-Basiert auf [Jellyfin for Android](https://github.com/jellyfin/jellyfin-android) und bringt Live TV, eigene
-M3U-Listen, Pluto TV, YouTube und die Mediathek ins Auto – mit großen Kacheln und Knöpfen für die Bedienung am
-Autodisplay, Sprachbefehlen („Hey Google, spiele ZDF auf Moviefy“) und automatischem Neuverbinden im Funkloch.
-Video während der Fahrt nur für Mitfahrer (§ 23 Abs. 1a StVO).
+Basiert auf [Jellyfin for Android](https://github.com/jellyfin/jellyfin-android) und bringt Fernsehen, Mediatheken und
+Streaming-Dienste ins Auto – mit großen Kacheln und Knöpfen für die Bedienung am Autodisplay.
 
 | | |
 |---|---|
-| ![Übersicht](docs/screenshots/moviefy-auto-uebersicht.png) | ![Live TV](docs/screenshots/moviefy-auto-live-tv.png) |
-| Übersicht | Live TV mit Programm |
-| ![Pluto TV – Kategorien](docs/screenshots/moviefy-auto-pluto-kategorien.png) | ![Pluto TV – alle Sender](docs/screenshots/moviefy-auto-pluto-sender.png) |
-| Pluto TV – Kategorien | Pluto TV – alle Sender mit Programm |
-| ![TV-Listen](docs/screenshots/moviefy-auto-tv-listen.png) | |
-| Eigene TV-Listen (M3U) | |
+| ![Übersicht](docs/screenshots/watchify-auto-uebersicht.png) | ![Live TV](docs/screenshots/watchify-auto-live-tv.png) |
+| Übersicht – Kacheln frei anordnen | Live TV mit Programm |
+| ![ARD Mediathek](docs/screenshots/watchify-auto-ard-mediathek.png) | ![Pluto TV – alle Sender](docs/screenshots/watchify-auto-pluto-sender.png) |
+| ARD Mediathek mit Suche | Pluto TV – Sender mit Programm |
+| ![Pluto TV – Kategorien](docs/screenshots/watchify-auto-pluto-kategorien.png) | ![TV-Listen](docs/screenshots/watchify-auto-tv-listen.png) |
+| Pluto TV – Kategorien | Eigene TV-Listen (M3U) |
+
+**Zwei Einträge in Android Auto**
+- **„Watchify“** läuft im geteilten Bildschirm neben der Karte, **„Watchify Vollbild“** nutzt das ganze Display.
+- Beide teilen sich Übersicht, Einstellungen und Wiedergabe – es spielt immer nur einer.
+
+**Was es im Auto gibt**
+- **Live TV** vom Jellyfin-Server mit Senderlisten (Tuner-Tags), Logos, laufender Sendung und Infoleiste.
+- **Eigene TV-Listen (M3U)** ganz ohne Jellyfin-Server, mit Gruppen und EPG aus der Liste (XMLTV).
+- **Kostenlose Sender:** Pluto TV, Samsung TV Plus, Rakuten TV – mit Kategorien und Programm.
+- **Mediatheken:** ARD, ZDF, RTL+ (mit eigenem Abo), Joyn – Live-Sender und Mediathek, jeweils mit **Suche**.
+- **Prime Video** und **Disney+** über den offiziellen Web-Player mit dem eigenen Abo (Anmeldung einmal am Handy).
+  Die Entschlüsselung übernimmt Android selbst, es wird nichts umgangen. Netflix geht auf diesem Weg nicht.
+- **YouTube** (angemeldet mit dem Google-Konto, Abos und Premium).
+- **Netzkino** und **JustWatch TV** (kostenlose Filme).
+- **Jellyfin-Mediathek:** Filme, Serien, Musik und Playlists – Weiterschauen, Nächste Folge, Neu, A–Z, Favoriten,
+  Suche; Fortschritt wird an den Server gemeldet.
+- **Zuletzt gesehen** und **Favoriten** über alle Quellen hinweg.
+
+**Bedienung**
+- **Kacheln selbst anordnen:** im geteilten Bildschirm eine Kachel gedrückt halten und ziehen; am Handy unter
+  Einstellungen → Android Auto → „Kacheln im Auto anordnen“ auch ausblenden und zurücksetzen.
+- **Senderliste halbtransparent** über dem laufenden Bild, das Programm bleibt sichtbar.
+- Bedienleiste mit Senderliste, Kanal −/+, letztem Sender, Stopp und Bildformat (Einpassen/Zoom/Strecken);
+  Lenkradtasten schalten den Sender.
+- **Sprachbefehle:** „Hey Google, spiele ZDF auf Watchify“ – auch Filme und Serien aus der Mediathek.
+- **Tonversatz** einstellbar (±2 s), falls Bild und Ton auseinanderlaufen.
+- **Funkloch:** automatisches Neuverbinden, abgebrochene Sender starten von selbst wieder.
+- Ohne erreichbaren Jellyfin-Server funktioniert alles, was den Server nicht braucht.
+
+**Fahrt-Sperre:** In den Einstellungen gibt es den Schalter „Fahrt-Sperre (Bild nur im Stand)“. Ist er eingeschaltet,
+läuft während der Fahrt nur der Ton. Standard ist aus – Video während der Fahrt ist nur für Mitfahrer gedacht,
+der Fahrer darf es nicht ansehen (§ 23 Abs. 1a StVO).
+
+**Am Handy:** Einstellungen → Android Auto – Anmeldungen (RTL+, Joyn, YouTube, Prime Video, Disney+), eigene M3U-Listen,
+Kachelreihenfolge, Tonversatz, Fahrt-Sperre, Export/Import der Einstellungen und Update über KingInstaller.
 
 **Installation fürs Auto:** mit KingInstaller über Shizuku-Next, sonst erscheint die App nur mit AAWireless im
 Entwicklermodus – Anleitung: [ANDROID-AUTO.md](https://github.com/tbreitha/jellyfin-tuner-tags/blob/android-aa/ANDROID-AUTO.md).
 Auf Geräten ohne KingInstaller (z. B. Tablet) wird ganz normal installiert.
 
-Screenshots aus der Android-Auto-Testumgebung (Desktop Head Unit) bzw. vom Fernseher; Pluto TV ist eine Marke der
-Paramount Global, Moviefy ist kein offizieller Jellyfin- oder Pluto-TV-Client.
+Screenshots aus der Android-Auto-Testumgebung (Desktop Head Unit) bzw. vom Fernseher-Emulator. Pluto TV, Samsung TV
+Plus, Rakuten TV, Prime Video, Disney+ und die übrigen genannten Dienste sind Marken ihrer jeweiligen Inhaber;
+Watchify ist kein offizieller Client dieser Dienste und auch kein offizieller Jellyfin-Client.
 
 ## Selbst bauen
 
