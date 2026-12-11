@@ -164,7 +164,15 @@ class TtYouTube {
         }
     }
 
-    enum class WebSite(val title: String, val home: String, val search: String, val hosts: List<String>, val cookieSites: List<String>) {
+    enum class WebSite(
+        val title: String,
+        val home: String,
+        val search: String,
+        val hosts: List<String>,
+        val cookieSites: List<String>,
+        /** Betriebssystem in der Desktop-Kennung (Netflix lehnt den Android-Kopierschutz als „Windows“ ab). */
+        val platform: String = WINDOWS,
+    ) {
         PRIME(
             "Prime Video", "https://www.primevideo.com/", "https://www.primevideo.com/search?phrase=",
             listOf(
@@ -177,6 +185,7 @@ class TtYouTube {
             "Netflix", "https://www.netflix.com/browse", "https://www.netflix.com/search?q=",
             listOf("netflix.com", "netflix.net", "nflxvideo.net", "nflximg.net", "nflxext.com", "nflxso.net"),
             listOf("netflix.com"),
+            LINUX,
         ),
         DISNEY(
             "Disney+", "https://www.disneyplus.com/", "https://www.disneyplus.com/search?q=",
@@ -231,12 +240,16 @@ class TtYouTube {
         /** Die Angebote leiten Handy-Browser auf ihre App um – dort als Desktop-Chrome melden. */
         fun applyUserAgent(wv: WebView, url: String) {
             val default = WebSettings.getDefaultUserAgent(wv.context)
-            wv.settings.userAgentString = if (siteOf(url) != null) desktopUserAgent(default) else chromeUserAgent(default)
+            val site = siteOf(url)
+            wv.settings.userAgentString = if (site != null) desktopUserAgent(default, site.platform) else chromeUserAgent(default)
         }
 
-        fun desktopUserAgent(default: String): String {
+        const val WINDOWS = "Windows NT 10.0; Win64; x64"
+        const val LINUX = "X11; Linux x86_64"
+
+        fun desktopUserAgent(default: String, platform: String = WINDOWS): String {
             val chrome = Regex("Chrome/([\\d.]+)").find(default)?.groupValues?.get(1) ?: "131.0.0.0"
-            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chrome Safari/537.36"
+            return "Mozilla/5.0 ($platform) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chrome Safari/537.36"
         }
 
         /** Gemeinsame Einstellungen (auch für die Anmeldung am Handy). */
