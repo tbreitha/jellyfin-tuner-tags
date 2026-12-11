@@ -81,6 +81,9 @@ class TtLiveController(private val context: Context, private val where: String) 
 
     /** YouTube statt Live-TV (gleiche Fläche). */
     val youtube = TtYouTube()
+
+    /** Für Einstellungen der Übersicht (Kachelreihenfolge). */
+    val appContext: Context get() = context
     var youtubeActive = false
         private set(value) {
             if (field == value) return

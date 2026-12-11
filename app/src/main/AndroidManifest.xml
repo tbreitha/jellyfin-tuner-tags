@@ -140,6 +140,11 @@
         </service>
         <!-- Tuner-Tags: YouTube-Anmeldung (Cookies gelten auch für YouTube im Auto) -->
         <activity
+            android:name="org.jellyfin.mobile.tt.auto.TtTileOrderActivity"
+            android:exported="false"
+            android:label="Kacheln im Auto"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
+        <activity
             android:name="org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity"
             android:exported="false"
             android:label="YouTube-Anmeldung"

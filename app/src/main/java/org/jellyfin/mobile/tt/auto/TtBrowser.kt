@@ -29,6 +29,8 @@ import org.jellyfin.mobile.R
  */
 class TtBrowser(private val live: TtLiveController) {
     private companion object {
+        private const val LONG_PRESS_MS = 400L
+        private const val DRAG_SCALE = 1.12f
         const val FAV_ROW = "laufender Sender"
         const val M3U_TITLE = "TV-Listen (M3U)"
         const val MAX_TILE_DP = 190
@@ -88,6 +90,8 @@ class TtBrowser(private val live: TtLiveController) {
         val big: Boolean = false,
         /** Doppelt so großes Bild (TV-Listen). */
         val bigImage: Boolean = false,
+        /** Kennung der Kachel in der Übersicht (Reihenfolge, Ausblenden – [TtTileOrder]). */
+        val key: String? = null,
         val onClick: () -> Unit,
     )
 
@@ -126,36 +130,37 @@ class TtBrowser(private val live: TtLiveController) {
     fun showHome() {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
-        stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, Mediathek (Jellyfin), Prime Video, RTL+, Joyn, ARD Mediathek, ZDF Mediathek,
-            // Pluto TV, YouTube, Samsung TV Plus, Rakuten TV, Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
-            Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
-            live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
-            live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
-            live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
+        // Kacheln nach Kennung; Reihenfolge und Ausblenden legt der Nutzer fest (TtTileOrder), null = gerade nicht verfügbar
+        // (ohne Jellyfin-Server kein Live TV und keine Mediathek, „Zuletzt gesehen“/Favoriten nur wenn vorhanden)
+        val tiles: Map<String, Row?> = mapOf(
+            TtTileOrder.M3U to Row(M3U_TITLE, image = { tileM3u() }, browsable = true, key = TtTileOrder.M3U) { showM3uLists() },
+            TtTileOrder.TV to live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true, key = TtTileOrder.TV) { showChannels() } },
+            TtTileOrder.RECENT to live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true, key = TtTileOrder.RECENT) { showRecent() } },
+            TtTileOrder.LIBRARY to live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true, key = TtTileOrder.LIBRARY) { showLibrary() } },
             // Prime Video: offizieller Web-Player von Amazon in der YouTube-Fläche (Anmeldung in den Einstellungen am Handy)
-            Row("Prime Video", image = { tilePrime() }) {
+            TtTileOrder.PRIME to Row("Prime Video", image = { tilePrime() }, key = TtTileOrder.PRIME) {
                 close()
                 if (!live.youtube.prime) live.youtube.load(TtYouTube.PRIME_HOME)
                 live.openYouTube()
             },
-            Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true) { showProvider(TtRtl, TtRtlVod, "Sender des Abos mit laufender Sendung") },
-            Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
-            Row("ARD Mediathek", image = { tileArd() }, browsable = true) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
-            Row("ZDF Mediathek", image = { tileZdf() }, browsable = true) { showProvider(TtZdf, TtZdfVod, "ZDF, ZDFneo, ZDFinfo, 3sat, phoenix, KiKA, arte") },
-            Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showFast(TtPluto) },
-            Row("YouTube", image = { tileYouTube() }) {
+            TtTileOrder.RTL to Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true, key = TtTileOrder.RTL) { showProvider(TtRtl, TtRtlVod, "Sender des Abos mit laufender Sendung") },
+            TtTileOrder.JOYN to Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true, key = TtTileOrder.JOYN) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
+            TtTileOrder.ARD to Row("ARD Mediathek", image = { tileArd() }, browsable = true, key = TtTileOrder.ARD) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
+            TtTileOrder.ZDF to Row("ZDF Mediathek", image = { tileZdf() }, browsable = true, key = TtTileOrder.ZDF) { showProvider(TtZdf, TtZdfVod, "ZDF, ZDFneo, ZDFinfo, 3sat, phoenix, KiKA, arte") },
+            TtTileOrder.PLUTO to Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true, key = TtTileOrder.PLUTO) { showFast(TtPluto) },
+            TtTileOrder.YOUTUBE to Row("YouTube", image = { tileYouTube() }, key = TtTileOrder.YOUTUBE) {
                 close()
                 if (TtYouTube.isPrime(live.youtube.lastUrl)) live.youtube.load(TtYouTube.HOME)
                 live.openYouTube()
             },
-
-            Row(TtSamsung.LIST_NAME, image = { tileSamsung() }, browsable = true) { showFast(TtSamsung) },
-            Row(TtRakuten.LIST_NAME, image = { tileRakuten() }, browsable = true) { showFast(TtRakuten) },
-            Row(TtNetzkino.name, image = { tileNetzkino() }, browsable = true) { showLibrary(TtNode.Vod(TtNetzkino.id, "", TtNetzkino.name)) },
-            Row(TtJustWatch.name, image = { tileJustWatch() }, browsable = true) { showLibrary(TtNode.Vod(TtJustWatch.id, "", TtJustWatch.name)) },
-            live.favorites().takeIf { it.isNotEmpty() }?.let { Row("Favoriten", image = { tileFav() }, browsable = true) { showFavorites() } },
+            TtTileOrder.SAMSUNG to Row(TtSamsung.LIST_NAME, image = { tileSamsung() }, browsable = true, key = TtTileOrder.SAMSUNG) { showFast(TtSamsung) },
+            TtTileOrder.RAKUTEN to Row(TtRakuten.LIST_NAME, image = { tileRakuten() }, browsable = true, key = TtTileOrder.RAKUTEN) { showFast(TtRakuten) },
+            TtTileOrder.NETZKINO to Row(TtNetzkino.name, image = { tileNetzkino() }, browsable = true, key = TtTileOrder.NETZKINO) { showLibrary(TtNode.Vod(TtNetzkino.id, "", TtNetzkino.name)) },
+            TtTileOrder.JUSTWATCH to Row(TtJustWatch.name, image = { tileJustWatch() }, browsable = true, key = TtTileOrder.JUSTWATCH) { showLibrary(TtNode.Vod(TtJustWatch.id, "", TtJustWatch.name)) },
+            TtTileOrder.FAVORITES to live.favorites().takeIf { it.isNotEmpty() }?.let { Row("Favoriten", image = { tileFav() }, browsable = true, key = TtTileOrder.FAVORITES) { showFavorites() } },
         )
+        val hidden = TtTileOrder.hidden(live.appContext)
+        stack.last().rows = TtTileOrder.order(live.appContext).filter { it !in hidden }.mapNotNull { tiles[it] }
         refresh(scroll = true)
     }
 
@@ -655,8 +660,17 @@ class TtBrowser(private val live: TtLiveController) {
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                 )
                 setOnClickListener { live.safe("Übersicht ${r.title}") { r.onClick() } }
+                tag = r.key
             }
             grid.addView(cell)
+        }
+        // Halten + Ziehen ordnet die Kacheln neu (nur im Stand; im Vollbild meldet Android Auto nur Tipps, dort gibt es das nicht)
+        grid.canReorder = { !live.moving && rows.all { it.key != null } }
+        grid.onReordered = { keys ->
+            TtTileOrder.moveVisible(live.appContext, keys)
+            stack.lastOrNull()?.takeIf { it.kind == Kind.HOME }?.let { page ->
+                page.rows = keys.mapNotNull { k -> page.rows?.firstOrNull { it.key == k } }
+            }
         }
     }
 
@@ -665,6 +679,99 @@ class TtBrowser(private val live: TtLiveController) {
      * werden (breiter Bildschirm 3 × 2, schmaler geteilter Bildschirm 2 × 3); unvollständige letzte Reihe mittig.
      */
     private class TileGrid(context: Context) : ViewGroup(context) {
+        /** Umsortieren gerade erlaubt (im Stand, nur Übersicht)? */
+        var canReorder: () -> Boolean = { false }
+
+        /** Neue Reihenfolge (Kennungen der Kacheln) nach dem Loslassen. */
+        var onReordered: (List<String>) -> Unit = {}
+
+        private var downX = 0f
+        private var downY = 0f
+        private var dragged: View? = null
+        private var pressed: View? = null
+        private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        private val startDrag = Runnable {
+            val v = pressed ?: return@Runnable
+            if (!canReorder()) return@Runnable
+            dragged = v
+            parent?.requestDisallowInterceptTouchEvent(true)
+            // Kacheln bekommen ein Abbrechen (kein Antippen nach dem Ziehen)
+            val t = android.os.SystemClock.uptimeMillis()
+            MotionEvent.obtain(t, t, MotionEvent.ACTION_CANCEL, downX, downY, 0).also { super.dispatchTouchEvent(it); it.recycle() }
+            v.animate().scaleX(DRAG_SCALE).scaleY(DRAG_SCALE).alpha(0.85f).setDuration(120).start()
+            v.translationZ = 24f
+            v.background = GradientDrawable().apply {
+                cornerRadius = 20f * resources.displayMetrics.density
+                setColor(Color.argb(0x55, 0xF9, 0x73, 0x16))
+                setStroke((2 * resources.displayMetrics.density).toInt(), Color.rgb(0xF9, 0x73, 0x16))
+            }
+        }
+
+        private fun childAt(x: Float, y: Float, except: View? = null): View? =
+            (0 until childCount).map(::getChildAt).firstOrNull { it !== except && x >= it.left && x < it.right && y >= it.top && y < it.bottom }
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    downY = ev.y
+                    dragged = null
+                    pressed = childAt(ev.x, ev.y)
+                    removeCallbacks(startDrag)
+                    if (pressed != null && canReorder()) postDelayed(startDrag, LONG_PRESS_MS)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val d = dragged
+                    if (d == null) {
+                        if (kotlin.math.hypot(ev.x - downX, ev.y - downY) > slop) removeCallbacks(startDrag)
+                    } else {
+                        moveDrag(d, ev.x, ev.y)
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(startDrag)
+                    val d = dragged
+                    if (d != null) {
+                        drop(d)
+                        return true
+                    }
+                }
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+
+        private fun moveDrag(d: View, x: Float, y: Float) {
+            // Kachel folgt dem Finger; über einer anderen Kachel nimmt sie deren Platz ein, die übrigen rücken nach
+            val target = childAt(x, y, except = d)
+            if (target != null) {
+                val to = indexOfChild(target)
+                removeViewInLayout(d)
+                addViewInLayout(d, to, d.layoutParams ?: generateDefaultLayoutParams(), true)
+                measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+                layout(left, top, right, bottom)
+            }
+            d.translationX = x - (d.left + d.width / 2f)
+            d.translationY = y - (d.top + d.height / 2f)
+        }
+
+        private fun drop(d: View) {
+            dragged = null
+            pressed = null
+            d.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f).alpha(1f).setDuration(150).start()
+            d.translationZ = 0f
+            d.background = android.graphics.drawable.StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_pressed),
+                    GradientDrawable().apply { cornerRadius = 20f * resources.displayMetrics.density; setColor(Color.argb(0x40, 0xFF, 0xFF, 0xFF)) },
+                )
+            }
+            val keys = (0 until childCount).mapNotNull { getChildAt(it).tag as? String }
+            if (keys.size == childCount) onReordered(keys)
+        }
+
+        override fun generateDefaultLayoutParams(): LayoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+
         var labelPx = 0
         /** Höchstgröße des Symbols – wenige Kacheln werden nicht riesig. */
         var maxImagePx = Int.MAX_VALUE

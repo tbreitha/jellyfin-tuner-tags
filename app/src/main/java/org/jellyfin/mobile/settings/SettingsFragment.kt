@@ -206,6 +206,14 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        pref(PREF_TT_TILE_ORDER) {
+            title = "Kacheln im Auto anordnen"
+            summary = "Reihenfolge der Übersicht ändern und Kacheln ausblenden (im Auto auch per Halten + Ziehen)."
+            onClick {
+                startActivity(android.content.Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtTileOrderActivity::class.java))
+                false
+            }
+        }
         pref(PREF_TT_INSTALL) {
             title = "Installation für Android Auto"
             summary = TtInstall.sourceText(requireContext())
@@ -599,6 +607,7 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_CATEGORY_ANDROID_AUTO = "pref_category_tt_android_auto"
         const val PREF_TT_YOUTUBE_LOGIN = "pref_tt_youtube_login"
         const val PREF_TT_PRIME_LOGIN = "pref_tt_prime_login"
+        const val PREF_TT_TILE_ORDER = "pref_tt_tile_order"
         const val PREF_TT_PRIME_LOGOUT = "pref_tt_prime_logout"
         const val PREF_TT_RTL_LOGIN = "pref_tt_rtl_login"
         const val PREF_TT_RTL_LOGOUT = "pref_tt_rtl_logout"
