@@ -348,24 +348,25 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 false
             }
         }
-        pref(PREF_TT_NETFLIX_LOGIN) {
-            title = "Netflix-Anmeldung (Test)"
-            summary = "Versuch: offizieller Web-Player von Netflix. Hier anmelden und gleich am Handy einen Titel starten."
-            onClick {
-                startActivity(
-                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
-                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_SITE, "NETFLIX"),
-                )
-                false
-            }
-        }
         pref(PREF_TT_DISNEY_LOGIN) {
-            title = "Disney+-Anmeldung (Test)"
-            summary = "Versuch: offizieller Web-Player von Disney+. Hier anmelden und gleich am Handy einen Titel starten."
+            title = "Disney+-Anmeldung"
+            summary = "Einmal mit dem Disney+-Konto anmelden – dann läuft Disney+ mit deinem Abo auch im Auto (im Stand). Hier kannst du auch gleich einen Film testen."
             onClick {
                 startActivity(
                     Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
                         .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_SITE, "DISNEY"),
+                )
+                false
+            }
+        }
+        pref(PREF_TT_DISNEY_LOGOUT) {
+            title = "Disney+ abmelden"
+            summary = "Disney+-Anmeldung aus der App entfernen (YouTube und Prime Video bleiben angemeldet)."
+            onClick {
+                startActivity(
+                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_SITE, "DISNEY")
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
                 )
                 false
             }
@@ -631,8 +632,8 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
         const val PREF_TT_PRIME_LOGIN = "pref_tt_prime_login"
         const val PREF_TT_TILE_ORDER = "pref_tt_tile_order"
         const val PREF_TT_PRIME_LOGOUT = "pref_tt_prime_logout"
-        const val PREF_TT_NETFLIX_LOGIN = "pref_tt_netflix_login"
         const val PREF_TT_DISNEY_LOGIN = "pref_tt_disney_login"
+        const val PREF_TT_DISNEY_LOGOUT = "pref_tt_disney_logout"
         const val PREF_TT_RTL_LOGIN = "pref_tt_rtl_login"
         const val PREF_TT_RTL_LOGOUT = "pref_tt_rtl_logout"
         const val PREF_TT_RTL_PROFILE = "pref_tt_rtl_profile"

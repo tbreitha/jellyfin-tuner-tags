@@ -16,8 +16,7 @@ object TtTileOrder {
         Tile(RECENT, "Zuletzt gesehen"),
         Tile(LIBRARY, "Mediathek (Jellyfin)"),
         Tile(PRIME, "Prime Video"),
-        Tile(NETFLIX, "Netflix (Test)"),
-        Tile(DISNEY, "Disney+ (Test)"),
+        Tile(DISNEY, "Disney+"),
         Tile(RTL, "RTL+"),
         Tile(JOYN, "Joyn"),
         Tile(ARD, "ARD Mediathek"),
@@ -78,7 +77,6 @@ object TtTileOrder {
     const val RECENT = "recent"
     const val LIBRARY = "library"
     const val PRIME = "prime"
-    const val NETFLIX = "netflix"
     const val DISNEY = "disney"
     const val RTL = "rtl"
     const val JOYN = "joyn"

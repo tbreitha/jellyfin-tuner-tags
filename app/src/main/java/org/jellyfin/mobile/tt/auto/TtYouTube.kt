@@ -56,7 +56,7 @@ class TtYouTube {
         container = null
     }
 
-    /** Gerade ein Streaming-Angebot (Prime Video, Netflix, Disney+) statt YouTube (gleiche Fläche)? */
+    /** Gerade ein Streaming-Angebot (Prime Video, Disney+) statt YouTube (gleiche Fläche)? */
     val site: WebSite? get() = siteOf(lastUrl)
 
     val prime: Boolean get() = site == WebSite.PRIME
@@ -170,7 +170,7 @@ class TtYouTube {
         val search: String,
         val hosts: List<String>,
         val cookieSites: List<String>,
-        /** Betriebssystem in der Desktop-Kennung (Netflix lehnt den Android-Kopierschutz als „Windows“ ab). */
+        /** Betriebssystem in der Desktop-Kennung. */
         val platform: String = WINDOWS,
     ) {
         PRIME(
@@ -180,12 +180,6 @@ class TtYouTube {
                 "ssl-images-amazon.com", "a2z.com", "aiv-cdn.net", "aiv-delivery.net", "amazon-adsystem.com",
             ),
             listOf("primevideo.com", "amazon.de", "amazon.com"),
-        ),
-        NETFLIX(
-            "Netflix", "https://www.netflix.com/browse", "https://www.netflix.com/search?q=",
-            listOf("netflix.com", "netflix.net", "nflxvideo.net", "nflximg.net", "nflxext.com", "nflxso.net"),
-            listOf("netflix.com"),
-            LINUX,
         ),
         DISNEY(
             "Disney+", "https://www.disneyplus.com/", "https://www.disneyplus.com/search?q=",
@@ -204,7 +198,7 @@ class TtYouTube {
         /**
          * Streaming-Angebote über ihren offiziellen Web-Player, angemeldet mit dem eigenen Abo (Anmeldung am Handy).
          * Entschlüsselung macht Android selbst (Widevine) – nichts wird umgangen; Bild wie YouTube nur im Stand.
-         * Netflix und Disney+ sind noch ein Versuch (ob deren Player in der WebView Bild liefert).
+         * Netflix geht so nicht: der Lizenzserver lehnt das Kopierschutz-Modul von Android im Browser ab (M7111-1957-205064).
          */
         const val PRIME_HOME = "https://www.primevideo.com/"
 

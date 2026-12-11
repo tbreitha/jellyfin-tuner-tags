@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tuner-Tags: Disney+-Logo (Quelle: Wikimedia Commons „Disney+ logo.svg“), weiß für die blaue Kachel -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200.0dp"
+    android:height="108.5dp"
+    android:viewportWidth="1041"
+    android:viewportHeight="565">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="Path" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="Path-1" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="Path-3" />
+</vector>

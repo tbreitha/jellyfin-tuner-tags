@@ -143,12 +143,9 @@ class TtBrowser(private val live: TtLiveController) {
                 if (!live.youtube.prime) live.youtube.load(TtYouTube.PRIME_HOME)
                 live.openYouTube()
             },
-            // Versuch: Netflix und Disney+ über ihren offiziellen Web-Player (wie Prime Video)
-            TtTileOrder.NETFLIX to webRow("Netflix (Test)", TtYouTube.WebSite.NETFLIX, TtTileOrder.NETFLIX) {
-                live.tile(R.drawable.ic_tt_tv, Color.rgb(0xE5, 0x09, 0x14), Color.rgb(0x5C, 0x00, 0x05))
-            },
-            TtTileOrder.DISNEY to webRow("Disney+ (Test)", TtYouTube.WebSite.DISNEY, TtTileOrder.DISNEY) {
-                live.tile(R.drawable.ic_tt_tv, Color.rgb(0x1F, 0x5F, 0xE0), Color.rgb(0x0B, 0x1F, 0x5C))
+            // Disney+: offizieller Web-Player wie Prime Video (Anmeldung in den Einstellungen am Handy)
+            TtTileOrder.DISNEY to webRow("Disney+", TtYouTube.WebSite.DISNEY, TtTileOrder.DISNEY) {
+                live.logoTile(R.drawable.ic_tt_disney_logo, Color.rgb(0x11, 0x2D, 0x80))
             },
             TtTileOrder.RTL to Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true, key = TtTileOrder.RTL) { showProvider(TtRtl, TtRtlVod, "Sender des Abos mit laufender Sendung") },
             TtTileOrder.JOYN to Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true, key = TtTileOrder.JOYN) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
@@ -690,7 +687,7 @@ class TtBrowser(private val live: TtLiveController) {
 
     /**
      * Raster, das die Kacheln über die ganze Fläche verteilt: Spaltenzahl so gewählt, dass die Kacheln möglichst groß
-     * werden (breiter Bildschirm 3 × 2, schmaler geteilter Bildschirm 2 × 3); unvollständige letzte Reihe mittig.
+     * werden (breiter Bildschirm 3 × 2, schmaler geteilter Bildschirm 2 × 3); unvollständige letzte Reihe linksbündig.
      */
     private class TileGrid(context: Context) : ViewGroup(context) {
         /** Umsortieren gerade erlaubt (im Stand, nur Übersicht)? */
@@ -843,9 +840,8 @@ class TtBrowser(private val live: TtLiveController) {
             for (i in 0 until childCount) {
                 val row = i / cols
                 val col = i % cols
-                val inRow = minOf(cols, childCount - row * cols)
-                val offset = (cols - inRow) * cw / 2
-                val x = paddingLeft + offset + col * cw
+                // auch eine unvollständige letzte Reihe beginnt links (wie die anderen Reihen)
+                val x = paddingLeft + col * cw
                 val y = paddingTop + top + row * ch
                 getChildAt(i).layout(x, y, x + cw, y + ch)
             }
