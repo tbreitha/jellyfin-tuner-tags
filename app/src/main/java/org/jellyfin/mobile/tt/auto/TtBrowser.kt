@@ -127,11 +127,12 @@ class TtBrowser(private val live: TtLiveController) {
         stack.clear()
         push(Page("Übersicht", Kind.HOME))
         stack.last().rows = listOfNotNull(
-            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, Prime Video, RTL+, Joyn, ARD Mediathek, ZDF Mediathek, Mediathek (Jellyfin),
+            // Reihenfolge: TV-Listen, Live TV, zuletzt gesehen, Mediathek (Jellyfin), Prime Video, RTL+, Joyn, ARD Mediathek, ZDF Mediathek,
             // Pluto TV, YouTube, Samsung TV Plus, Rakuten TV, Netzkino, JustWatch TV, Favoriten; ohne Jellyfin-Server ohne Live TV und Mediathek
             Row(M3U_TITLE, image = { tileM3u() }, browsable = true) { showM3uLists() },
             live.tv?.takeIf { live.serverOnline }?.let { Row("Live TV", image = { tileTv() }, browsable = true) { showChannels() } },
             live.recent().takeIf { it.isNotEmpty() }?.let { Row("Zuletzt gesehen", image = { tileRecent() }, browsable = true) { showRecent() } },
+            live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
             // Prime Video: offizieller Web-Player von Amazon in der YouTube-Fläche (Anmeldung in den Einstellungen am Handy)
             Row("Prime Video", image = { tilePrime() }) {
                 close()
@@ -142,7 +143,6 @@ class TtBrowser(private val live: TtLiveController) {
             Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
             Row("ARD Mediathek", image = { tileArd() }, browsable = true) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
             Row("ZDF Mediathek", image = { tileZdf() }, browsable = true) { showProvider(TtZdf, TtZdfVod, "ZDF, ZDFneo, ZDFinfo, 3sat, phoenix, KiKA, arte") },
-            live.tv?.takeIf { live.serverOnline }?.let { Row("Mediathek", image = { tileLibrary() }, browsable = true) { showLibrary() } },
             Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true) { showFast(TtPluto) },
             Row("YouTube", image = { tileYouTube() }) {
                 close()

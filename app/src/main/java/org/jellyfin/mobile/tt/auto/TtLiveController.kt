@@ -82,7 +82,13 @@ class TtLiveController(private val context: Context, private val where: String) 
     /** YouTube statt Live-TV (gleiche Fläche). */
     val youtube = TtYouTube()
     var youtubeActive = false
-        private set
+        private set(value) {
+            if (field == value) return
+            field = value
+            // Webseite (YouTube/Prime Video) braucht unter Android 16+ einen Vordergrunddienst für den Audiofokus
+            if (value) TtWebAudioService.start(context, if (youtube.prime) "Prime Video" else "YouTube")
+            else TtWebAudioService.stop(context)
+        }
 
     private val prefs = context.getSharedPreferences("tt_auto", Context.MODE_PRIVATE)
     private var surfaceInfoSent = false
@@ -191,6 +197,7 @@ class TtLiveController(private val context: Context, private val where: String) 
         if (active === this) active = null
         alive.remove(this)
         unregisterNetwork()
+        youtubeActive = false
         renderer.setYouTube(null)
         scope.cancel()
         renderer.release()
