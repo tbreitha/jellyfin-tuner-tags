@@ -18,22 +18,23 @@ class TtYouTubeLoginActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prime = intent.getBooleanExtra(EXTRA_PRIME, false)
-        title = if (prime) "Prime Video-Anmeldung" else "YouTube-Anmeldung"
+        val site = intent.getStringExtra(EXTRA_SITE)?.let { n -> TtYouTube.WebSite.entries.firstOrNull { it.name == n } }
+            ?: TtYouTube.WebSite.PRIME.takeIf { intent.getBooleanExtra(EXTRA_PRIME, false) }
+        title = "${site?.title ?: "YouTube"}-Anmeldung"
         web = WebView(this)
         TtYouTube.configure(web)
         web.webViewClient = WebViewClient()
         setContentView(web)
-        if (prime && intent.getBooleanExtra(EXTRA_LOGOUT, false)) {
-            TtYouTube.applyUserAgent(web, TtYouTube.PRIME_HOME)
-            TtYouTube.removePrimeCookies { web.loadUrl(TtYouTube.PRIME_HOME) }
-        } else if (prime) {
-            // Prime Video: Desktop-Seite, Widevine freigeben – Abspielen lässt sich hier am Handy gleich testen
-            TtYouTube.applyUserAgent(web, TtYouTube.PRIME_HOME)
+        if (site != null && intent.getBooleanExtra(EXTRA_LOGOUT, false)) {
+            TtYouTube.applyUserAgent(web, site.home)
+            TtYouTube.removeCookies(site) { web.loadUrl(site.home) }
+        } else if (site != null) {
+            // Streaming-Angebot: Desktop-Seite, Widevine freigeben – Abspielen lässt sich hier am Handy gleich testen
+            TtYouTube.applyUserAgent(web, site.home)
             web.webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) = TtYouTube.grantProtectedMedia(request)
             }
-            web.loadUrl(TtYouTube.PRIME_HOME)
+            web.loadUrl(site.home)
         } else {
             web.loadUrl(if (intent.getBooleanExtra(EXTRA_LOGOUT, false)) TtYouTube.HOME else TtYouTube.LOGIN)
             if (intent.getBooleanExtra(EXTRA_LOGOUT, false)) {
@@ -60,5 +61,6 @@ class TtYouTubeLoginActivity : ComponentActivity() {
     companion object {
         const val EXTRA_LOGOUT = "logout"
         const val EXTRA_PRIME = "prime"
+        const val EXTRA_SITE = "site"
     }
 }

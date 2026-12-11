@@ -89,7 +89,7 @@ class TtLiveController(private val context: Context, private val where: String) 
             if (field == value) return
             field = value
             // Webseite (YouTube/Prime Video) braucht unter Android 16+ einen Vordergrunddienst für den Audiofokus
-            if (value) TtWebAudioService.start(context, if (youtube.prime) "Prime Video" else "YouTube")
+            if (value) TtWebAudioService.start(context, youtube.site?.title ?: "YouTube")
             else TtWebAudioService.stop(context)
         }
 

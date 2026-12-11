@@ -143,6 +143,13 @@ class TtBrowser(private val live: TtLiveController) {
                 if (!live.youtube.prime) live.youtube.load(TtYouTube.PRIME_HOME)
                 live.openYouTube()
             },
+            // Versuch: Netflix und Disney+ über ihren offiziellen Web-Player (wie Prime Video)
+            TtTileOrder.NETFLIX to webRow("Netflix (Test)", TtYouTube.WebSite.NETFLIX, TtTileOrder.NETFLIX) {
+                live.tile(R.drawable.ic_tt_tv, Color.rgb(0xE5, 0x09, 0x14), Color.rgb(0x5C, 0x00, 0x05))
+            },
+            TtTileOrder.DISNEY to webRow("Disney+ (Test)", TtYouTube.WebSite.DISNEY, TtTileOrder.DISNEY) {
+                live.tile(R.drawable.ic_tt_tv, Color.rgb(0x1F, 0x5F, 0xE0), Color.rgb(0x0B, 0x1F, 0x5C))
+            },
             TtTileOrder.RTL to Row(TtRtl.LIST_NAME, image = { tileRtl() }, browsable = true, key = TtTileOrder.RTL) { showProvider(TtRtl, TtRtlVod, "Sender des Abos mit laufender Sendung") },
             TtTileOrder.JOYN to Row(TtJoyn.LIST_NAME, image = { tileJoyn() }, browsable = true, key = TtTileOrder.JOYN) { showProvider(TtJoyn, TtJoynVod, "ProSieben, SAT.1, Kabel Eins, PLUS+-Sender und mehr") },
             TtTileOrder.ARD to Row("ARD Mediathek", image = { tileArd() }, browsable = true, key = TtTileOrder.ARD) { showProvider(TtArd, TtArdVod, "Das Erste, Dritte mit Regionalprogrammen, ONE, arte, 3sat …") },
@@ -150,7 +157,7 @@ class TtBrowser(private val live: TtLiveController) {
             TtTileOrder.PLUTO to Row(TtPluto.LIST_NAME, image = { tilePluto() }, browsable = true, key = TtTileOrder.PLUTO) { showFast(TtPluto) },
             TtTileOrder.YOUTUBE to Row("YouTube", image = { tileYouTube() }, key = TtTileOrder.YOUTUBE) {
                 close()
-                if (TtYouTube.isPrime(live.youtube.lastUrl)) live.youtube.load(TtYouTube.HOME)
+                if (live.youtube.site != null) live.youtube.load(TtYouTube.HOME)
                 live.openYouTube()
             },
             TtTileOrder.SAMSUNG to Row(TtSamsung.LIST_NAME, image = { tileSamsung() }, browsable = true, key = TtTileOrder.SAMSUNG) { showFast(TtSamsung) },
@@ -278,6 +285,13 @@ class TtBrowser(private val live: TtLiveController) {
     private fun tileRecent() = live.tile(R.drawable.ic_tt_history, Color.rgb(0x60, 0xA5, 0xFA), Color.rgb(0x1D, 0x4E, 0xD8))
     private fun tileTv() = live.tile(R.drawable.ic_tt_tv, Color.rgb(0xFB, 0x92, 0x3C), Color.rgb(0xC2, 0x41, 0x0C))
     private fun tileLibrary() = live.tile(R.drawable.ic_tt_library, Color.rgb(0xAA, 0x5C, 0xC3), Color.rgb(0x00, 0xA4, 0xDC))
+    /** Kachel für ein Streaming-Angebot im Web-Player (YouTube-Fläche). */
+    private fun webRow(title: String, site: TtYouTube.WebSite, key: String, image: () -> Bitmap?) = Row(title, image = image, key = key) {
+        close()
+        if (live.youtube.site != site) live.youtube.load(site.home)
+        live.openYouTube()
+    }
+
     private fun tilePrime() = live.logoTile(R.drawable.ic_tt_prime_logo, Color.rgb(0x00, 0xA8, 0xE1))
     private fun tileYouTube() = live.tile(R.drawable.ic_tt_youtube, Color.rgb(0xFF, 0x33, 0x33), Color.rgb(0xB9, 0x1C, 0x1C))
     private fun tilePluto() = live.logoTile(R.drawable.ic_tt_pluto_logo, Color.rgb(0xFF, 0xF2, 0x00))

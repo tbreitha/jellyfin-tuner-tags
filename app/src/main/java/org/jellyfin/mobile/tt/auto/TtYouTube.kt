@@ -56,20 +56,22 @@ class TtYouTube {
         container = null
     }
 
-    /** Gerade Prime Video statt YouTube (gleiche Fläche)? */
-    val prime: Boolean get() = isPrime(lastUrl)
+    /** Gerade ein Streaming-Angebot (Prime Video, Netflix, Disney+) statt YouTube (gleiche Fläche)? */
+    val site: WebSite? get() = siteOf(lastUrl)
+
+    val prime: Boolean get() = site == WebSite.PRIME
 
     /** Hinweis im Suchfeld passend zur offenen Seite. */
-    val searchHint: String get() = if (prime) "Prime Video durchsuchen" else "YouTube durchsuchen"
+    val searchHint: String get() = "${site?.title ?: "YouTube"} durchsuchen"
 
     fun search(query: String) {
         if (query.isBlank()) return
         val q = Uri.encode(query.trim())
-        load(if (prime) PRIME_SEARCH + q else "https://m.youtube.com/results?search_query=$q")
+        load(site?.let { it.search + q } ?: "https://m.youtube.com/results?search_query=$q")
     }
 
-    /** Startseite der gerade offenen Seite (YouTube bzw. Prime Video). */
-    fun home() = load(if (prime) PRIME_HOME else HOME)
+    /** Startseite der gerade offenen Seite (YouTube bzw. Streaming-Angebot). */
+    fun home() = load(site?.home ?: HOME)
 
     fun load(url: String) {
         lastUrl = url
@@ -135,7 +137,7 @@ class TtYouTube {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // nur YouTube/Google im Fenster; Fremdlinks (z. B. Werbung, App-Store) nicht öffnen
                 val host = request.url.host.orEmpty()
-                if (isPrimeHost(host)) return false
+                if (siteOfHost(host) != null) return false
                 return !(host.endsWith("youtube.com") || host.endsWith("google.com") || host.endsWith("youtu.be") ||
                     host.endsWith("gstatic.com") || host.endsWith("googleusercontent.com") || host.endsWith("google.de"))
             }
@@ -157,9 +159,33 @@ class TtYouTube {
 
             override fun onHideCustomView() = exitFullscreen()
 
-            // Prime Video: Kopierschutz-Modul von Android (Widevine) nur für Amazon freigeben
+            // Streaming-Angebote: Kopierschutz-Modul von Android (Widevine) nur für diese freigeben
             override fun onPermissionRequest(request: PermissionRequest) = grantProtectedMedia(request)
         }
+    }
+
+    enum class WebSite(val title: String, val home: String, val search: String, val hosts: List<String>, val cookieSites: List<String>) {
+        PRIME(
+            "Prime Video", "https://www.primevideo.com/", "https://www.primevideo.com/search?phrase=",
+            listOf(
+                "primevideo.com", "amazon.de", "amazon.com", "amazon.co.uk", "amazonvideo.com", "media-amazon.com",
+                "ssl-images-amazon.com", "a2z.com", "aiv-cdn.net", "aiv-delivery.net", "amazon-adsystem.com",
+            ),
+            listOf("primevideo.com", "amazon.de", "amazon.com"),
+        ),
+        NETFLIX(
+            "Netflix", "https://www.netflix.com/browse", "https://www.netflix.com/search?q=",
+            listOf("netflix.com", "netflix.net", "nflxvideo.net", "nflximg.net", "nflxext.com", "nflxso.net"),
+            listOf("netflix.com"),
+        ),
+        DISNEY(
+            "Disney+", "https://www.disneyplus.com/", "https://www.disneyplus.com/search?q=",
+            listOf(
+                "disneyplus.com", "disney-plus.net", "bamgrid.com", "dssott.com", "disneystreaming.com", "dssedge.com",
+                "go.com", "disney.com", "disneynow.com",
+            ),
+            listOf("disneyplus.com", "disney.com", "go.com"),
+        ),
     }
 
     companion object {
@@ -167,20 +193,27 @@ class TtYouTube {
         const val LOGIN = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F"
 
         /**
-         * Prime Video: offizieller Web-Player von Amazon, angemeldet mit dem eigenen Abo (Anmeldung am Handy).
+         * Streaming-Angebote über ihren offiziellen Web-Player, angemeldet mit dem eigenen Abo (Anmeldung am Handy).
          * Entschlüsselung macht Android selbst (Widevine) – nichts wird umgangen; Bild wie YouTube nur im Stand.
+         * Netflix und Disney+ sind noch ein Versuch (ob deren Player in der WebView Bild liefert).
          */
         const val PRIME_HOME = "https://www.primevideo.com/"
-        const val PRIME_SEARCH = "https://www.primevideo.com/search?phrase="
 
-        /** Prime-Video-Anmeldung entfernen (nur Amazon-Cookies, YouTube bleibt angemeldet). */
-        fun removePrimeCookies(done: () -> Unit = {}) {
+        fun siteOfHost(host: String): WebSite? =
+            WebSite.entries.firstOrNull { site -> site.hosts.any { host == it || host.endsWith(".$it") } }
+
+        fun siteOf(url: String?): WebSite? = siteOfHost(url?.let { Uri.parse(it).host }.orEmpty())
+
+        fun isPrime(url: String?): Boolean = siteOf(url) == WebSite.PRIME
+
+        /** Anmeldung bei einem Angebot entfernen (nur dessen Cookies, YouTube und die anderen bleiben angemeldet). */
+        fun removeCookies(site: WebSite, done: () -> Unit = {}) {
             val cm = CookieManager.getInstance()
-            for (site in listOf("primevideo.com", "amazon.de", "amazon.com")) {
-                for (url in listOf("https://www.$site", "https://$site")) {
+            for (domain in site.cookieSites) {
+                for (url in listOf("https://www.$domain", "https://$domain")) {
                     cm.getCookie(url)?.split(";")?.map { it.substringBefore("=").trim() }?.filter { it.isNotEmpty() }?.forEach { name ->
                         cm.setCookie(url, "$name=; Max-Age=0; Path=/")
-                        cm.setCookie(url, "$name=; Max-Age=0; Path=/; Domain=.$site")
+                        cm.setCookie(url, "$name=; Max-Age=0; Path=/; Domain=.$domain")
                     }
                 }
             }
@@ -188,27 +221,17 @@ class TtYouTube {
             done()
         }
 
-        fun isPrime(url: String?): Boolean = isPrimeHost(url?.let { Uri.parse(it).host }.orEmpty())
-
-        fun isPrimeHost(host: String): Boolean =
-            PRIME_HOSTS.any { host == it || host.endsWith(".$it") }
-
-        private val PRIME_HOSTS = listOf(
-            "primevideo.com", "amazon.de", "amazon.com", "amazon.co.uk", "amazonvideo.com", "media-amazon.com",
-            "ssl-images-amazon.com", "a2z.com", "aiv-cdn.net", "aiv-delivery.net", "amazon-adsystem.com",
-        )
-
-        /** Widevine-Freigabe nur für Amazon-Seiten, alles andere ablehnen. */
+        /** Widevine-Freigabe nur für die Streaming-Angebote, alles andere ablehnen. */
         fun grantProtectedMedia(request: PermissionRequest) {
             val wanted = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
-            if (wanted.isNotEmpty() && isPrimeHost(request.origin.host.orEmpty())) request.grant(wanted.toTypedArray())
+            if (wanted.isNotEmpty() && siteOfHost(request.origin.host.orEmpty()) != null) request.grant(wanted.toTypedArray())
             else request.deny()
         }
 
-        /** Amazon leitet Handy-Browser auf die App um – für Prime Video als Desktop-Chrome melden. */
+        /** Die Angebote leiten Handy-Browser auf ihre App um – dort als Desktop-Chrome melden. */
         fun applyUserAgent(wv: WebView, url: String) {
             val default = WebSettings.getDefaultUserAgent(wv.context)
-            wv.settings.userAgentString = if (isPrime(url)) desktopUserAgent(default) else chromeUserAgent(default)
+            wv.settings.userAgentString = if (siteOf(url) != null) desktopUserAgent(default) else chromeUserAgent(default)
         }
 
         fun desktopUserAgent(default: String): String {
