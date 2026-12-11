@@ -348,6 +348,18 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 false
             }
         }
+        pref(PREF_TT_PRIME_LOGOUT) {
+            title = "Prime Video abmelden"
+            summary = "Amazon-Anmeldung aus der App entfernen (YouTube bleibt angemeldet)."
+            onClick {
+                startActivity(
+                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_PRIME, true)
+                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
+                )
+                false
+            }
+        }
         pref(PREF_TT_DISNEY_LOGIN) {
             title = "Disney+-Anmeldung"
             summary = "Einmal mit dem Disney+-Konto anmelden – dann läuft Disney+ mit deinem Abo auch im Auto (im Stand). Hier kannst du auch gleich einen Film testen."
@@ -366,18 +378,6 @@ class SettingsFragment : Fragment(), BackPressInterceptor {
                 startActivity(
                     Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
                         .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_SITE, "DISNEY")
-                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
-                )
-                false
-            }
-        }
-        pref(PREF_TT_PRIME_LOGOUT) {
-            title = "Prime Video abmelden"
-            summary = "Amazon-Anmeldung aus der App entfernen (YouTube bleibt angemeldet)."
-            onClick {
-                startActivity(
-                    Intent(requireContext(), org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity::class.java)
-                        .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_PRIME, true)
                         .putExtra(org.jellyfin.mobile.tt.auto.TtYouTubeLoginActivity.EXTRA_LOGOUT, true),
                 )
                 false

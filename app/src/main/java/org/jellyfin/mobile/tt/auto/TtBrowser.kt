@@ -653,7 +653,8 @@ class TtBrowser(private val live: TtLiveController) {
                 addView(
                     ImageView(context).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
-                        setImageBitmap(r.image())
+                        // Bild einer Kachel defekt: Kachel ohne Bild zeigen, Übersicht nicht abbrechen
+                        setImageBitmap(runCatching { r.image() }.getOrNull())
                         // Symbol etwas kleiner als die Zelle (Trefffläche bleibt die ganze Zelle)
                         scaleX = TILE_ICON_SCALE
                         scaleY = TILE_ICON_SCALE
