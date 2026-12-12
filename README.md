@@ -1,4 +1,35 @@
-# Jellyfin Tuner-Tags
+# Jellyfin Tuner-Tags · Watchify for Android TV & Android Auto
+
+![Watchify – Jellyfin Tuner-Tags: Android TV, Fire TV and Android Auto apps with IPTV/M3U player, EPG and live TV](docs/social-preview.png)
+
+## About (English)
+
+**Jellyfin Tuner-Tags** is a customized **Jellyfin 12.4 media server** focused on **live TV**, shipped as a
+self-contained Ubuntu `.deb` package and as a **Docker** image, plus two Android apps:
+
+- **Watchify ATV** – a **Jellyfin client for Android TV and Fire TV** with a set-top-box style live TV experience:
+  channel list and **EPG / TV guide** over the running picture, programme details, last-channel button,
+  timeshift and multiview. It includes a standalone **IPTV player for M3U playlists with XMLTV EPG** (add playlists by
+  QR code from your phone) and free streaming channels from **Pluto TV, Samsung TV Plus and Rakuten TV** – it even
+  works **without a Jellyfin server**.
+- **Watchify** – a **Jellyfin client for phones, tablets and Android Auto**: watch live TV, IPTV (M3U), free TV
+  channels, German public broadcasters (ARD, ZDF), RTL+, Joyn, YouTube, Prime Video and Disney+ and your Jellyfin
+  library on the car display (for passengers – an optional drive lock shows video only while parked).
+
+**Server features:** tuner tags and channel lists (e.g. IPTV vs. satellite), fallback channels, Emby-style sidebar
+for the web client, playlist workshop and bug fixes.
+
+**Download:** APKs, `.deb` and Docker image are on the [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases)
+page. Source code: server on branch `tuner-tags`, Android TV app on branch
+[`android-tv`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-tv), phone / Android Auto app on branch
+[`android-aa`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-aa). The documentation below is in German.
+
+*Keywords: Jellyfin, Jellyfin client, Android TV, Google TV, Fire TV, Android Auto, IPTV, M3U, M3U8, HLS, EPG, XMLTV,
+live TV, TV guide, Pluto TV, Samsung TV Plus, Rakuten TV, media server, Docker, Kotlin, Jetpack Compose.*
+
+---
+
+## Über das Projekt (Deutsch)
 
 Eigene Variante von **Jellyfin 12.4** (Server + Weboberfläche) mit Erweiterungen für Live TV,
 einer Seitenleiste im Emby-Stil, einer Playlist-Werkstatt für Musik und einigen Fehlerbehebungen. Ausgeliefert als
