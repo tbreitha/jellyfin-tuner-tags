@@ -746,7 +746,7 @@ if (TtReminders.all.any { it.programId == p.id.toString() }) Marker(Akzent)
 								Box(Modifier.fillMaxWidth(anteil(p.startDate, p.endDate)).height(3.dp).background(Akzent, RoundedCornerShape(2.dp)))
 							}
 						}
-						val info = listOfNotNull(p.episodeTitle?.takeIf { it != p.name }, p.overview).joinToString(" – ")
+						val info = listOfNotNull(p.episodeTitle?.takeIf { it != p.name }, p.overview?.ttEpgText()?.replace('\n', ' ')).joinToString(" – ")
 						if (focused && info.isNotBlank()) {
 							Text(info, fontSize = 13.sp, color = Color(0xFFE5E7EB), maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
 						}
@@ -852,7 +852,7 @@ private fun Detail(
 			if (genres.isNotBlank()) Text(genres, fontSize = 14.sp, color = Color(0xFF9CA3AF), modifier = Modifier.padding(top = 4.dp))
 			Spacer(Modifier.height(10.dp))
 			Text(
-				p.overview?.ifBlank { null } ?: stringResource(R.string.tt_live_detail_no_text),
+				p.overview?.ttEpgText()?.ifBlank { null } ?: stringResource(R.string.tt_live_detail_no_text),
 				fontSize = 17.sp, color = Color(0xFFE5E7EB), lineHeight = 25.sp,
 			)
 		}

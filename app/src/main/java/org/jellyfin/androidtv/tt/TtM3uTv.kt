@@ -291,9 +291,9 @@ object TtM3uTv : TtFastProvider {
 						stop = e ?: 0
 						title = null; subTitle = null; desc = null
 					}
-					"title" -> if (inProgramme && title == null) title = p.nextText()
-					"sub-title" -> if (inProgramme && subTitle == null) subTitle = p.nextText()
-					"desc" -> if (inProgramme && desc == null) desc = p.nextText()
+					"title" -> if (inProgramme && title == null) title = p.nextText().ttEpgText()
+					"sub-title" -> if (inProgramme && subTitle == null) subTitle = p.nextText().ttEpgText()
+					"desc" -> if (inProgramme && desc == null) desc = p.nextText().ttEpgText()
 				}
 			} else if (event == XmlPullParser.END_TAG && p.name == "programme") {
 				val id = channelId
@@ -373,3 +373,10 @@ object TtM3uTv : TtFastProvider {
 
 	private fun sha1(text: String) = MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 }
+
+/**
+ * EPG-Text bereinigen: manche XMLTV-Quellen (z. B. epgshare01) liefern Zeilenumbrüche als Text „\\n“ statt als echten
+ * Umbruch – sonst stünde „\\n\\n“ mitten in der Beschreibung.
+ */
+internal fun String.ttEpgText(): String =
+	replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", " ").trim()
