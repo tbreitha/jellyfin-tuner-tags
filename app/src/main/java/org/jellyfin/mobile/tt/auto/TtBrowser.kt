@@ -667,7 +667,10 @@ class TtBrowser(private val live: TtLiveController) {
                     text(context, if (many) 16f else 20f, Color.WHITE).apply {
                         text = r.title
                         gravity = Gravity.CENTER
-                        maxLines = 2
+                        // immer eine Zeile, zu lange Namen mit „…“ gekürzt – sonst schrumpft das Symbol und das Raster wirkt zerrupft
+                        maxLines = 1
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
                         setTypeface(typeface, Typeface.BOLD)
                         setPadding(0, dp(context, if (many) 3 else 6), 0, 0)
                     },
