@@ -140,16 +140,18 @@ fun TtBarButton(
 		// ohne Markierung kein grauer Rand um die Kachel – nur die Kachel selbst; markiert wie gewohnt mit Namen
 		colors = ButtonDefaults.colors(containerColor = Color.Transparent),
 		modifier = modifier.onFocusChanged { focused = it.hasFocus || it.isFocused },
-		// Leiste ist höchstens ~41 dp hoch: knapper Innenabstand, damit der Strich darunter noch Platz hat
-		contentPadding = PaddingValues(horizontal = if (focused) 12.dp else 0.dp, vertical = 2.dp),
+		// Leiste ist höchstens ~41 dp hoch: kein senkrechter Innenabstand, oben und unten je 4 dp (unten für den Strich)
+		contentPadding = PaddingValues(horizontal = if (focused) 12.dp else 0.dp, vertical = 0.dp),
 		// ohne Markierung Form der Kachel (runde Pille würde ihre Ecken anschneiden)
 		shape = if (focused) ButtonDefaults.Shape else RoundedCornerShape(6.dp),
 		content = {
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				// gerade offenes Angebot: schmaler oranger Strich unter der Kachel
+				// oben gleich viel Platz wie unten (Abstand + Strich), damit die Kachel im grauen Kasten mittig sitzt
 				Column(horizontalAlignment = Alignment.CenterHorizontally) {
+					Spacer(Modifier.height(4.dp))
 					icon()
-					Spacer(Modifier.height(2.dp))
+					Spacer(Modifier.height(1.dp))
 					Box(Modifier.width(TILE_W - 16.dp).height(3.dp).background(if (active) AKTIV else Color.Transparent, RoundedCornerShape(2.dp)))
 				}
 				if (focused) {
