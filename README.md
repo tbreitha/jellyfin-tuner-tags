@@ -6,7 +6,8 @@ einer Seitenleiste im Emby-Stil, einer Playlist-Werkstatt für Musik und einigen
 Dazu gibt es zwei Apps:
 
 - **„Watchify ATV“** (früher Moviefy ATV bzw. Jellyfin TT) für Android TV und Fire TV – Bedienung mit der Fernbedienung,
-  Live TV wie beim Sat-Receiver, dazu Pluto TV, Samsung TV Plus und Rakuten TV.
+  Live TV wie beim Sat-Receiver, ein **eigener IPTV-Player für M3U-Listen**, dazu Pluto TV, Samsung TV Plus und
+  Rakuten TV. Läuft auch **ganz ohne Jellyfin-Server**.
 - **„Watchify“** (früher Moviefy bzw. Jellyfin AA) für Handy, Tablet und **Android Auto** – Live TV, eigene M3U-Listen,
   kostenlose Sender, ARD/ZDF/RTL+/Joyn, **Prime Video**, **Disney+**, YouTube und die Jellyfin-Mediathek im Auto.
 
@@ -98,7 +99,7 @@ docker compose up -d
 
 ## Android-TV-App „Watchify ATV“
 
-![Obere Leiste von Watchify ATV: Startseite, Suche, Live TV, Multiview, Pluto TV, Samsung TV Plus, Rakuten TV](docs/screenshots/watchify-atv-leiste.png)
+![Obere Leiste von Watchify ATV: Startseite, Suche, Live TV, Multiview, TV-Listen (markiert), Pluto TV, Samsung TV Plus, Rakuten TV](docs/screenshots/watchify-atv-leiste.png)
 
 Basiert auf [Jellyfin for Android TV](https://github.com/jellyfin/jellyfin-androidtv) 0.20.1 und nutzt die
 Erweiterungen dieses Servers. **Eine App für alle Geräte:** auf dem Fernseher die TV-Oberfläche, auf Handy und Tablet
@@ -124,16 +125,53 @@ Erweiterungen dieses Servers. **Eine App für alle Geräte:** auf dem Fernseher 
 - **Multiview:** zwei Sender nebeneinander, ◀ ▶ wechselt Bild und Ton, OK öffnet die Senderauswahl mit Logo und EPG.
 - **Ausweichsender** über den Server (Schalter in den Live-TV-Einstellungen des Servers).
 
-**Kostenlose Sender ohne Jellyfin-Server**
+**TV-Listen – eigener IPTV-Player für M3U-Listen**
+
+| | |
+|---|---|
+| ![TV-Listen: Gruppen der Liste als Kategorien, Sender mit Logo, laufender und nächster Sendung](docs/screenshots/watchify-atv-tv-listen.png) | ![TV-Listen verwalten: Liste per QR-Code mit dem Handy oder am Fernseher eintragen](docs/screenshots/watchify-atv-tv-listen-verwalten.png) |
+| Eigene Senderliste mit Programm | Liste per QR-Code oder Fernbedienung eintragen |
+
+- **„TV-Listen“** steht als erster Knopf in der oberen Leiste und ist beim Start der App markiert – einmal OK und das
+  eigene Fernsehen läuft.
+- Spielt **eigene M3U-Listen** direkt vom Stream ab, ohne Umweg über einen Server. Die Gruppen der Liste werden zu
+  Kategorien, die Sender erscheinen mit Logo, Nummer, laufender Sendung, Fortschritt und nächster Sendung.
+- **Programm (EPG)** aus der in der Liste angegebenen XMLTV-Adresse (`url-tvg` bzw. `x-tvg-url`, auch gepackt als `.gz`).
+- **Liste eintragen ohne Tipperei:** QR-Code mit dem Handy scannen – es öffnet sich eine kleine Seite, die direkt vom
+  Fernseher kommt; dort Name und Adresse einfügen, fertig. Alternativ am Fernseher eintippen.
+- Mehrere Listen gleichzeitig; verwalten über „TV-Listen verwalten“ am Ende der Kategorien.
+- Die App bringt **keine eigenen Senderlisten** mit – sie spielt nur ab, was man selbst einträgt.
+
+**Kostenlose Sender**
 
 ![Samsung TV Plus in Watchify ATV: Kategorien und Sender mit Programm](docs/screenshots/watchify-atv-samsung.png)
 
 - **Pluto TV**, **Samsung TV Plus** und **Rakuten TV** haben je einen eigenen Knopf in der oberen Leiste:
   Kategorien links (eigenes Symbol je Kategorie), Sender rechts mit Logo, laufender Sendung, Restzeit und Fortschritt.
-- Im Player ▲▼ bzw. Kanal +/− innerhalb der Kategorie, OK = Infoeinblendung. Die Streams kommen direkt vom Anbieter.
+  Die Streams kommen direkt vom Anbieter.
+
+**Fernsehen wie beim Receiver – auch bei TV-Listen und den kostenlosen Sendern**
+
+| | |
+|---|---|
+| ![Senderliste links über dem laufenden Bild, rechts das Programm des markierten Senders](docs/screenshots/watchify-atv-senderliste-programm.png) | ![Sendungsdetails mit dem ganzen Beschreibungstext](docs/screenshots/watchify-atv-sendungsdetails.png) |
+| ◀ Senderliste, ▶ Programm – das Bild läuft weiter | OK auf eine Sendung: Details mit ganzem Text |
+
+- **▲▼** bzw. Kanal +/− schaltet innerhalb der Kategorie, **OK** blendet die Info ein.
+- **◀** öffnet die Senderliste über dem laufenden Bild, **▶** zeigt das Programm des markierten Senders.
+- **OK auf einer Sendung** öffnet die Details mit Zeit, Titel, Episode, Fortschritt und dem ganzen Beschreibungstext;
+  bei laufenden Sendungen schaltet OK direkt um.
+- **2× OK schnell hintereinander** springt zum zuletzt gesehenen Sender – und wieder zurück.
+
+**Auch ohne Jellyfin-Server**
+- **Kein Server eingetragen:** Die App startet direkt mit TV-Listen, Pluto TV, Samsung TV Plus und Rakuten TV.
+- **Server eingetragen, aber nicht erreichbar** (z. B. unterwegs): gleicher Bereich mit kurzem Hinweis; „Erneut
+  verbinden“ oben rechts meldet mit der letzten Anmeldung wieder an.
+- Einen Server kann man jederzeit später eintragen – ab dem nächsten Start geht es dann wieder mit ihm los.
 
 **Sonstiges**
-- Obere Leiste mit farbigen Symbolkacheln (Startseite, Suche, Live TV, Multiview, Pluto TV, Samsung TV Plus, Rakuten TV).
+- Obere Leiste mit farbigen Symbolkacheln (Startseite, Suche, Live TV, Multiview, TV-Listen, Pluto TV, Samsung TV Plus,
+  Rakuten TV); der Name erscheint beim Markieren, das gerade offene Angebot hat einen orangen Strich.
 - Wechselnde Film- und Serien-Hintergründe, wenn ein Element kein eigenes Hintergrundbild hat.
 - **Update-Funktion:** sucht beim Start (höchstens alle 12 Stunden) und unter Einstellungen → „Nach Updates suchen“
   in den Releases nach einer neueren Version.
@@ -175,6 +213,8 @@ Streaming-Dienste ins Auto – mit großen Kacheln und Knöpfen für die Bedienu
 - **Zuletzt gesehen** und **Favoriten** über alle Quellen hinweg.
 
 **Bedienung**
+- **Aufgeräumte Übersicht:** auf jedem Autodisplay 3 Reihen gleich großer Kacheln, linksbündig; lange Namen werden
+  mit „…“ gekürzt, damit alle Logos gleich groß bleiben.
 - **Kacheln selbst anordnen:** im geteilten Bildschirm eine Kachel gedrückt halten und ziehen; am Handy unter
   Einstellungen → Android Auto → „Kacheln im Auto anordnen“ auch ausblenden und zurücksetzen.
 - **Senderliste halbtransparent** über dem laufenden Bild, das Programm bleibt sichtbar.
@@ -196,7 +236,8 @@ Kachelreihenfolge, Tonversatz, Fahrt-Sperre, Export/Import der Einstellungen und
 Entwicklermodus – Anleitung: [ANDROID-AUTO.md](https://github.com/tbreitha/jellyfin-tuner-tags/blob/android-aa/ANDROID-AUTO.md).
 Auf Geräten ohne KingInstaller (z. B. Tablet) wird ganz normal installiert.
 
-Screenshots aus der Android-Auto-Testumgebung (Desktop Head Unit) bzw. vom Fernseher-Emulator. Pluto TV, Samsung TV
+Screenshots aus der Android-Auto-Testumgebung (Desktop Head Unit) bzw. vom Fernseher-Emulator; die TV-Listen-Bilder
+zeigen eine Beispielliste mit öffentlich-rechtlichen Sendern, im Hintergrund läuft ein Testbild. Pluto TV, Samsung TV
 Plus, Rakuten TV, Prime Video, Disney+ und die übrigen genannten Dienste sind Marken ihrer jeweiligen Inhaber;
 Watchify ist kein offizieller Client dieser Dienste und auch kein offizieller Jellyfin-Client.
 
