@@ -1,9 +1,23 @@
-# Jellyfin Tuner-Tags · Watchify for Android TV & Android Auto
+# Watchify – IPTV Player & Jellyfin Client for Android TV, Fire TV and Android Auto
+
+**Standalone IPTV player** for M3U/M3U8 playlists with XMLTV EPG – no server needed – plus a full Jellyfin client and
+the **Jellyfin Tuner-Tags** server fork for live TV.
 
 ![Watchify – Jellyfin Tuner-Tags: Android TV, Fire TV and Android Auto apps with IPTV/M3U player, EPG and live TV](docs/social-preview.png)
 
 ## About (English)
 
+### 📺 Standalone IPTV player
+Both apps play your own **IPTV playlists (M3U / M3U8, HLS)** directly – **no Jellyfin server, no account, no backend**:
+- Playlist groups become categories; channels show logo, number, the current and next programme with progress.
+- **EPG / TV guide** from the playlist's XMLTV address (`url-tvg` / `x-tvg-url`, also `.xml.gz`).
+- **Android TV / Fire TV:** add a playlist by scanning a **QR code** with your phone (a small web page served by the TV)
+  or type it in with the remote; channel list and guide over the running picture, programme details, last-channel
+  button (double OK).
+- **Android Auto:** your IPTV channels on the car display, with channel list and guide.
+- The apps ship **no channel lists** of their own – they play what you add.
+
+### 🎬 Jellyfin client and server
 **Jellyfin Tuner-Tags** is a customized **Jellyfin 12.4 media server** focused on **live TV**, shipped as a
 self-contained Ubuntu `.deb` package and as a **Docker** image, plus two Android apps:
 
@@ -24,7 +38,8 @@ page. Source code: server on branch `tuner-tags`, Android TV app on branch
 [`android-tv`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-tv), phone / Android Auto app on branch
 [`android-aa`](https://github.com/tbreitha/jellyfin-tuner-tags/tree/android-aa). The documentation below is in German.
 
-*Keywords: Jellyfin, Jellyfin client, Android TV, Google TV, Fire TV, Android Auto, IPTV, M3U, M3U8, HLS, EPG, XMLTV,
+*Keywords: IPTV player, IPTV client, M3U player, M3U8 player, standalone IPTV app, Android TV IPTV, Fire TV IPTV,
+Android Auto IPTV, Jellyfin, Jellyfin client, Android TV, Google TV, Fire TV, Android Auto, IPTV, M3U, M3U8, HLS, EPG, XMLTV,
 live TV, TV guide, Pluto TV, Samsung TV Plus, Rakuten TV, media server, Docker, Kotlin, Jetpack Compose.*
 
 ---
@@ -34,7 +49,7 @@ live TV, TV guide, Pluto TV, Samsung TV Plus, Rakuten TV, media server, Docker, 
 Eigene Variante von **Jellyfin 12.4** (Server + Weboberfläche) mit Erweiterungen für Live TV,
 einer Seitenleiste im Emby-Stil, einer Playlist-Werkstatt für Musik und einigen Fehlerbehebungen. Ausgeliefert als
 **eigenständiges Ubuntu-Paket** (Server, Web, FFmpeg und alle Bibliotheken in einem `.deb`) und als **Docker-Image**.
-Dazu gibt es zwei Apps:
+Dazu gibt es zwei Apps – beide sind auch ein **eigenständiger IPTV-Player** für M3U-Listen mit EPG, ganz ohne Server:
 
 - **„Watchify ATV“** (früher Moviefy ATV bzw. Jellyfin TT) für Android TV und Fire TV – Bedienung mit der Fernbedienung,
   Live TV wie beim Sat-Receiver, ein **eigener IPTV-Player für M3U-Listen**, dazu Pluto TV, Samsung TV Plus und
