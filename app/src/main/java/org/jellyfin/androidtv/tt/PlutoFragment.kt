@@ -479,6 +479,8 @@ private fun PlutoPlayer(
 	var retries by remember { mutableIntStateOf(0) }
 	var freshSession by remember { mutableStateOf(false) }
 	var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+	// Senderleiste links über dem laufenden Bild (◀), wie im Jellyfin-Live-TV-Player
+	var panelOpen by remember { mutableStateOf(false) }
 	val loadingText = stringResource(R.string.tt_multiview_loading)
 	val errorText = stringResource(R.string.tt_multiview_error)
 	val channel = channels.firstOrNull { it.id == channelId }
@@ -561,8 +563,12 @@ private fun PlutoPlayer(
 			.background(Color.Black)
 			.focusRequester(focus)
 			.onPreviewKeyEvent { e ->
+				// Senderleiste offen: Tasten gehören ihr
+				if (panelOpen) return@onPreviewKeyEvent false
 				val down = e.type == KeyEventType.KeyDown
 				when (e.nativeKeyEvent.keyCode) {
+					// ◀ = Senderleiste mit Programm (▶ in der Leiste), Bild läuft weiter
+					KeyEvent.KEYCODE_DPAD_LEFT -> { if (down) { showInfo = false; panelOpen = true }; true }
 					// ▲ / Kanal + = nächster Sender der Kategorie (wie im Live-TV-Player), ▼ / Kanal − = vorheriger
 					KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { if (down) switch(1); true }
 					KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (down) switch(-1); true }
@@ -572,7 +578,7 @@ private fun PlutoPlayer(
 					}
 					// Zurück beim Drücken auswerten (Loslassen schluckt die Liste)
 					KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> { if (down) onExit(); true }
-					KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
+					KeyEvent.KEYCODE_DPAD_RIGHT -> true
 					else -> false
 				}
 			}
@@ -597,7 +603,20 @@ private fun PlutoPlayer(
 			color = Color(0xFFE5E7EB), fontSize = 20.sp,
 		)
 
-		if (showInfo && channel != null) PlayerInfo(provider, channel, now, Modifier.align(Alignment.BottomCenter))
+		if (showInfo && channel != null && !panelOpen) PlayerInfo(provider, channel, now, Modifier.align(Alignment.BottomCenter))
+
+		if (panelOpen) FastChannelPanel(
+			title = channel?.category ?: provider.title,
+			channels = channels,
+			current = channelId,
+			onPick = { id ->
+				panelOpen = false
+				runCatching { focus.requestFocus() }
+				if (id != channelId) onSwitch(id) else { showInfo = true; infoTick++ }
+			},
+			onClose = { panelOpen = false; runCatching { focus.requestFocus() } },
+			onExit = { panelOpen = false; onExit() },
+		)
 	}
 }
 
