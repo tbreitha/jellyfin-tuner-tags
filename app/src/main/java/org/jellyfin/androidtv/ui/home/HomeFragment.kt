@@ -44,7 +44,8 @@ class HomeFragment : Fragment() {
 		savedInstanceState: Bundle?
 	) = content {
 		val rowsFocusRequester = remember { FocusRequester() }
-		LaunchedEffect(rowsFocusRequester) { rowsFocusRequester.requestFocus() }
+		// Tuner-Tags: beim App-Start Fokus auf „TV-Listen“ in der Leiste (siehe TtStartFocus)
+		LaunchedEffect(rowsFocusRequester) { if (!org.jellyfin.androidtv.tt.TtStartFocus.pending) rowsFocusRequester.requestFocus() }
 
 		Column {
 			MainToolbar(MainToolbarActiveButton.Home)

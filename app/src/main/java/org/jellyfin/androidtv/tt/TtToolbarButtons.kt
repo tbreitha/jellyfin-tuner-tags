@@ -24,7 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -72,8 +75,19 @@ fun TtToolbarButtons(
 			{ navigationRepository.navigate(Destinations.multiview) }) { TtBarTile(R.drawable.ic_tt_bar_grid_view, BAR_MULTIVIEW) }
 	}
 
-	// eigene TV-Listen (M3U, reiner IPTV-Player) an erster Stelle
-	FastButton(TtM3uTv, MainToolbarActiveButton.M3u, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.m3u) }
+	// eigene TV-Listen (M3U, reiner IPTV-Player) an erster Stelle; beim App-Start bekommt dieser Knopf den Fokus
+	val m3uFocus = remember { FocusRequester() }
+	FastButton(TtM3uTv, MainToolbarActiveButton.M3u, activeButton, activeButtonColors, Modifier.focusRequester(m3uFocus)) {
+		navigationRepository.navigate(Destinations.m3u)
+	}
+	if (activeButton == MainToolbarActiveButton.Home && TtStartFocus.pending) LaunchedEffect(Unit) {
+		// die Leanback-Reihen der Startseite holen sich beim Laden den Fokus selbst – kurz nachfassen
+		repeat(8) {
+			runCatching { m3uFocus.requestFocus() }
+			delay(250)
+		}
+		TtStartFocus.pending = false
+	}
 
 	// kostenlose Senderangebote (direkt vom Anbieter, ohne Jellyfin-Server) – immer da; Original-Logo auf Markenfarbe
 	FastButton(TtPluto, MainToolbarActiveButton.Pluto, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.pluto) }
@@ -97,9 +111,10 @@ private fun FastButton(
 	button: MainToolbarActiveButton,
 	activeButton: MainToolbarActiveButton,
 	activeButtonColors: ButtonColors,
+	modifier: Modifier = Modifier,
 	open: () -> Unit,
 ) {
-	TtBarButton(activeButton == button, activeButtonColors, provider.title, open) {
+	TtBarButton(activeButton == button, activeButtonColors, provider.title, open, modifier) {
 		Box(Modifier.size(TILE_W, TILE_H).background(provider.logoBackground, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
 			Image(painterResource(provider.barLogo), null, modifier = Modifier.height(provider.barLogoHeight.dp).width(provider.barLogoWidth.dp))
 		}
@@ -116,6 +131,7 @@ fun TtBarButton(
 	activeButtonColors: ButtonColors,
 	title: String,
 	open: () -> Unit,
+	modifier: Modifier = Modifier,
 	icon: @Composable () -> Unit,
 ) {
 	var focused by remember { mutableStateOf(false) }
@@ -123,7 +139,7 @@ fun TtBarButton(
 		onClick = { if (!active) open() },
 		// ohne Markierung kein grauer Rand um die Kachel – nur die Kachel selbst; markiert wie gewohnt mit Namen
 		colors = ButtonDefaults.colors(containerColor = Color.Transparent),
-		modifier = Modifier.onFocusChanged { focused = it.hasFocus || it.isFocused },
+		modifier = modifier.onFocusChanged { focused = it.hasFocus || it.isFocused },
 		// Leiste ist höchstens ~41 dp hoch: knapper Innenabstand, damit der Strich darunter noch Platz hat
 		contentPadding = PaddingValues(horizontal = if (focused) 12.dp else 0.dp, vertical = 2.dp),
 		// ohne Markierung Form der Kachel (runde Pille würde ihre Ecken anschneiden)
@@ -143,6 +159,11 @@ fun TtBarButton(
 			}
 		},
 	)
+}
+
+/** Fokus beim App-Start einmal auf „TV-Listen“ (danach wieder wie gewohnt auf den Reihen der Startseite). */
+object TtStartFocus {
+	@Volatile var pending = true
 }
 
 /** Markierung des gerade offenen Angebots. */
