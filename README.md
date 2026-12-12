@@ -43,7 +43,7 @@
 <a href="https://repo.jellyfin.org/releases/client/android/">Download archive</a>
 </p>
 
-> **Watchify – früher Moviefy bzw. Jellyfin AA (Zweig `android-aa`):** Damit „Watchify“ und „Watchify Vollbild“ in Android Auto auch per Kabel oder mit beliebigen Wireless-Adaptern erscheinen, muss die APK mit KingInstaller (über Shizuku-Next) installiert werden – Anleitung: [ANDROID-AUTO.md](ANDROID-AUTO.md).
+> **Watchify – früher Moviefy bzw. Jellyfin AA (Zweig `android-aa`):** Damit „Watchify“ und „Watchify Vollbild“ in Android Auto auch per Kabel oder mit beliebigen Wireless-Adaptern erscheinen, muss die APK mit [KingInstaller](https://github.com/fcaronte/KingInstaller) (über [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next)) installiert werden – Anleitung: [ANDROID-AUTO.md](ANDROID-AUTO.md).
 
 <p align="center">
 <img alt="Watchify in Android Auto – Übersicht" src="https://raw.githubusercontent.com/tbreitha/jellyfin-tuner-tags/tuner-tags/docs/screenshots/watchify-auto-uebersicht.png" width="49%"/>
