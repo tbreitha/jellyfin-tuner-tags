@@ -159,6 +159,8 @@ dependencies {
 	// Media players
 	implementation(libs.androidx.media3.exoplayer)
 	implementation(libs.androidx.media3.datasource.okhttp)
+	// Tuner-Tags: QR-Code für die Eingabe der TV-Listen am Handy
+	implementation("com.google.zxing:core:3.5.3")
 	implementation(libs.androidx.media3.exoplayer.hls)
 	implementation(libs.androidx.media3.ui)
 	implementation(libs.jellyfin.androidx.media3.ffmpeg.decoder)

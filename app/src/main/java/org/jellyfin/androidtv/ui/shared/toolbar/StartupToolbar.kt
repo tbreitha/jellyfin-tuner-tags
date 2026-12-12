@@ -27,7 +27,16 @@ fun StartupToolbar(
 ) {
 	var settingsVisible by remember { mutableStateOf(false) }
 
+	val context = androidx.compose.ui.platform.LocalContext.current
 	Toolbar(
+		// Tuner-Tags: Live TV ohne Server (eigene TV-Listen, Pluto, Samsung, Rakuten) – in der Mitte, links ist nur Platz fürs Logo
+		center = {
+			org.jellyfin.androidtv.ui.base.button.Button(onClick = {
+				org.jellyfin.androidtv.tt.TtFreeTvActivity.start(context, unreachable = false)
+			}) {
+				org.jellyfin.androidtv.ui.base.Text(stringResource(R.string.tt_free_open), maxLines = 1, softWrap = false)
+			}
+		},
 		end = {
 			ToolbarButtons {
 				IconButton(onClick = openHelp) {

@@ -58,6 +58,9 @@ class StartupActivity : FragmentActivity() {
 		const val EXTRA_ITEM_ID = "ItemId"
 		const val EXTRA_ITEM_IS_USER_VIEW = "ItemIsUserView"
 		const val EXTRA_HIDE_SPLASH = "HideSplash"
+
+		/** Tuner-Tags: aus „Live TV ohne Server“ zur Anmeldung – nicht wieder dorthin abbiegen. */
+		const val EXTRA_TT_WITH_SERVER = "TtWithServer"
 	}
 
 	private val startupViewModel: StartupViewModel by viewModel()
@@ -114,7 +117,26 @@ class StartupActivity : FragmentActivity() {
 		applyTheme()
 	}
 
-	private fun onPermissionsGranted() = sessionRepository.state
+	private fun onPermissionsGranted() {
+		// Tuner-Tags: „Erneut verbinden“ aus Live TV ohne Server – letzte Anmeldung noch einmal versuchen
+		// (beim App-Start war der Server nicht erreichbar, die Sitzung wurde deshalb nicht hergestellt)
+		if (intent.getBooleanExtra(EXTRA_TT_WITH_SERVER, false) && sessionRepository.currentSession.value == null) {
+			showSplash()
+			lifecycleScope.launch {
+				// Server kann gerade erst hochfahren (antwortet dann kurz mit 503) – ein paar Versuche
+				// ohne eingetragenen Server gibt es nichts wiederherzustellen -> nur ein Durchgang
+				val attempts = if (startupViewModel.getLastServer() != null) 5 else 1
+				for (attempt in 1..attempts) {
+					sessionRepository.restoreSession(destroyOnly = false)
+					if (sessionRepository.currentSession.value != null || attempt == attempts) break
+					kotlinx.coroutines.delay(3_000)
+				}
+				observeSession()
+			}
+		} else observeSession()
+	}
+
+	private fun observeSession() = sessionRepository.state
 		.flowWithLifecycle(lifecycle, Lifecycle.State.RESUMED)
 		.filter { it == SessionRepositoryState.READY }
 		.map { sessionRepository.currentSession.value }
@@ -136,6 +158,20 @@ class StartupActivity : FragmentActivity() {
 				mediaManager.clearAudioQueue()
 
 				val server = startupViewModel.getLastServer()
+				// Tuner-Tags: ohne eingetragenen Server bzw. wenn er nicht antwortet gleich Live TV ohne Server
+				// (Pluto, Samsung, Rakuten, eigene TV-Listen); ein eingetragener Server wird beim nächsten Start benutzt
+				if (!intent.getBooleanExtra(EXTRA_TT_WITH_SERVER, false)) {
+					if (server == null) {
+						org.jellyfin.androidtv.tt.TtFreeTvActivity.start(this@StartupActivity, unreachable = false)
+						finish()
+						return@onEach
+					}
+					if (!ttReachable(server.address)) {
+						org.jellyfin.androidtv.tt.TtFreeTvActivity.start(this@StartupActivity, unreachable = true, serverName = server.name)
+						finish()
+						return@onEach
+					}
+				}
 				if (server != null) showServer(server.id)
 				else showServerSelection()
 			}
@@ -193,6 +229,16 @@ class StartupActivity : FragmentActivity() {
 		Timber.i("Opening next activity $intent")
 		startActivity(intent)
 		finishAfterTransition()
+	}
+
+	/** Tuner-Tags: antwortet der Server überhaupt (beliebige HTTP-Antwort, höchstens 5 s)? */
+	private suspend fun ttReachable(address: String): Boolean = withContext(Dispatchers.IO) {
+		runCatching {
+			val connection = java.net.URL(address.trimEnd('/') + "/System/Info/Public").openConnection() as java.net.HttpURLConnection
+			connection.connectTimeout = 5_000
+			connection.readTimeout = 5_000
+			try { connection.responseCode > 0 } finally { connection.disconnect() }
+		}.getOrDefault(false)
 	}
 
 	// Fragment switching

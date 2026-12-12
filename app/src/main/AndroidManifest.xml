@@ -144,6 +144,14 @@
 
         <activity android:name=".ui.playback.ExternalPlayerActivity" />
 
+        <!-- Tuner-Tags: Live TV ohne Jellyfin-Server (kostenlose Angebote, eigene TV-Listen) -->
+        <activity
+            android:name=".tt.TtFreeTvActivity"
+            android:configChanges="density|screenSize|smallestScreenSize|screenLayout|orientation|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustNothing" />
+
         <!-- Tuner-Tags: Handy/Tablet-Modus (Weboberfläche des Servers) -->
         <activity
             android:name=".tt.TouchActivity"

@@ -120,7 +120,7 @@ abstract class FastFragment(
 	private val button: MainToolbarActiveButton,
 ) : Fragment() {
 	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?) = content {
-		PlutoScreen(provider, button)
+		PlutoScreen(provider, toolbar = { MainToolbar(button) })
 	}
 }
 
@@ -132,8 +132,12 @@ class SamsungFragment : FastFragment(TtSamsungTv, MainToolbarActiveButton.Samsun
 /** Tuner-Tags: Rakuten TV – gleicher Bildschirm wie Pluto TV. */
 class RakutenFragment : FastFragment(TtRakutenTv, MainToolbarActiveButton.Rakuten)
 
+/**
+ * Senderbildschirm eines Angebots. [toolbar] ist die obere Leiste (mit Jellyfin: Hauptleiste; ohne Server: eigene
+ * Leiste); [onManage] zeigt unter den Kategorien einen Eintrag „Listen verwalten“ (eigene M3U-Listen).
+ */
 @Composable
-private fun PlutoScreen(provider: TtFastProvider, button: MainToolbarActiveButton) {
+internal fun PlutoScreen(provider: TtFastProvider, toolbar: @Composable () -> Unit, onManage: (() -> Unit)? = null) {
 	var channels by remember { mutableStateOf<List<PlutoChannel>?>(null) }
 	var failed by remember { mutableStateOf(false) }
 	var loadTick by remember { mutableIntStateOf(0) }
@@ -194,7 +198,7 @@ private fun PlutoScreen(provider: TtFastProvider, button: MainToolbarActiveButto
 		val p = playing
 		if (p == null) {
 			Column(Modifier.fillMaxSize()) {
-				MainToolbar(button)
+				toolbar()
 				val list = channels
 				when {
 					list == null && failed -> Column(
@@ -219,6 +223,7 @@ private fun PlutoScreen(provider: TtFastProvider, button: MainToolbarActiveButto
 						returnTo = returnTo,
 						onReturned = { returnTo = null },
 						onPlay = { category, channel -> playing = PlutoPlaying(category, channel.id) },
+						onManage = onManage,
 					)
 				}
 			}
@@ -255,6 +260,7 @@ private fun PlutoBrowser(
 	returnTo: String?,
 	onReturned: () -> Unit,
 	onPlay: (String, PlutoChannel) -> Unit,
+	onManage: (() -> Unit)? = null,
 ) {
 	val scope = rememberCoroutineScope()
 	val catState = rememberLazyListState()
@@ -326,6 +332,27 @@ private fun PlutoBrowser(
 							Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 							Text(stringResource(R.string.tt_pluto_channel_count, list.size), color = Grau, fontSize = 13.sp)
 						}
+					}
+				}
+				// eigene Listen: Verwalten als letzter Eintrag der Kategorien
+				if (onManage != null) item(key = "_manage") {
+					var focused by remember { mutableStateOf(false) }
+					Row(
+						Modifier
+							.fillMaxWidth()
+							.onFocusChanged { focused = it.isFocused }
+							.onPreviewKeyEvent { e ->
+								if (isOk(e.nativeKeyEvent.keyCode)) { if (e.type == KeyEventType.KeyUp) onManage(); true } else false
+							}
+							.background(if (focused) Color(0xFF374151) else Color.Transparent, RoundedCornerShape(10.dp))
+							.border(if (focused) 2.dp else 0.dp, if (focused) Akzent else Color.Transparent, RoundedCornerShape(10.dp))
+							.focusable()
+							.padding(horizontal = 10.dp, vertical = 12.dp),
+						verticalAlignment = Alignment.CenterVertically,
+					) {
+						Text("⚙", color = Color.White, fontSize = 22.sp, modifier = Modifier.width(44.dp))
+						Spacer(Modifier.width(12.dp))
+						Text(stringResource(R.string.tt_m3u_manage), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 					}
 				}
 			}
@@ -507,7 +534,7 @@ private fun PlutoPlayer(
 		runCatching {
 			if (freshSession) { freshSession = false; provider.invalidateSession() }
 			val url = provider.streamUrl(channelId)
-			player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+			player.setMediaItem(MediaItem.Builder().setUri(url).setMimeType(provider.mimeType(url)).build())
 			player.prepare()
 			player.play()
 		}.onFailure { status = errorText }

@@ -1,5 +1,7 @@
 package org.jellyfin.androidtv.tt
 
+import androidx.compose.foundation.layout.Column
+
 import android.app.AlertDialog
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
@@ -70,10 +72,23 @@ fun TtToolbarButtons(
 			{ navigationRepository.navigate(Destinations.multiview) }) { TtBarTile(R.drawable.ic_tt_bar_grid_view, BAR_MULTIVIEW) }
 	}
 
+	// eigene TV-Listen (M3U, reiner IPTV-Player) an erster Stelle
+	FastButton(TtM3uTv, MainToolbarActiveButton.M3u, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.m3u) }
+
 	// kostenlose Senderangebote (direkt vom Anbieter, ohne Jellyfin-Server) – immer da; Original-Logo auf Markenfarbe
 	FastButton(TtPluto, MainToolbarActiveButton.Pluto, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.pluto) }
 	FastButton(TtSamsungTv, MainToolbarActiveButton.Samsung, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.samsung) }
 	FastButton(TtRakutenTv, MainToolbarActiveButton.Rakuten, activeButton, activeButtonColors) { navigationRepository.navigate(Destinations.rakuten) }
+}
+
+/** Knopf eines Angebots in der Leiste ohne Jellyfin-Server ([TtFreeTvActivity]). */
+@Composable
+fun FreeTvButton(provider: TtFastProvider, active: Boolean, activeButtonColors: ButtonColors, open: () -> Unit) {
+	TtBarButton(active, activeButtonColors, provider.title, open) {
+		Box(Modifier.size(TILE_W, TILE_H).background(provider.logoBackground, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+			Image(painterResource(provider.barLogo), null, modifier = Modifier.height(provider.barLogoHeight.dp).width(provider.barLogoWidth.dp))
+		}
+	}
 }
 
 @Composable
@@ -106,12 +121,21 @@ fun TtBarButton(
 	var focused by remember { mutableStateOf(false) }
 	Button(
 		onClick = { if (!active) open() },
-		colors = if (active) activeButtonColors else ButtonDefaults.colors(),
+		// ohne Markierung kein grauer Rand um die Kachel – nur die Kachel selbst; markiert wie gewohnt mit Namen
+		colors = ButtonDefaults.colors(containerColor = Color.Transparent),
 		modifier = Modifier.onFocusChanged { focused = it.hasFocus || it.isFocused },
-		contentPadding = PaddingValues(horizontal = if (focused) 12.dp else 6.dp, vertical = 6.dp),
+		// Leiste ist höchstens ~41 dp hoch: knapper Innenabstand, damit der Strich darunter noch Platz hat
+		contentPadding = PaddingValues(horizontal = if (focused) 12.dp else 0.dp, vertical = 2.dp),
+		// ohne Markierung Form der Kachel (runde Pille würde ihre Ecken anschneiden)
+		shape = if (focused) ButtonDefaults.Shape else RoundedCornerShape(6.dp),
 		content = {
 			Row(verticalAlignment = Alignment.CenterVertically) {
-				icon()
+				// gerade offenes Angebot: schmaler oranger Strich unter der Kachel
+				Column(horizontalAlignment = Alignment.CenterHorizontally) {
+					icon()
+					Spacer(Modifier.height(2.dp))
+					Box(Modifier.width(TILE_W - 16.dp).height(3.dp).background(if (active) AKTIV else Color.Transparent, RoundedCornerShape(2.dp)))
+				}
 				if (focused) {
 					Spacer(Modifier.width(8.dp))
 					Text(title)
@@ -120,6 +144,9 @@ fun TtBarButton(
 		},
 	)
 }
+
+/** Markierung des gerade offenen Angebots. */
+private val AKTIV = Color(0xFFF97316)
 
 /** Einheitliche Kachelgröße aller Knöpfe der Leiste (Symbole und Logos). */
 private val TILE_W = 66.dp

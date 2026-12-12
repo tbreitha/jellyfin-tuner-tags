@@ -46,6 +46,9 @@ interface TtFastProvider {
 
 	/** Nach einem Abspielfehler: Sitzung o. ä. verwerfen (nächster Versuch holt alles neu). */
 	suspend fun invalidateSession() = Unit
+
+	/** Art des Streams für den Player (null = am Inhalt erkennen lassen). Die festen Angebote liefern HLS. */
+	fun mimeType(url: String): String? = androidx.media3.common.MimeTypes.APPLICATION_M3U8
 }
 
 /** Kleine Helfer für die Abrufe der Anbieter. */

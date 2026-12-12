@@ -55,6 +55,7 @@ enum class MainToolbarActiveButton {
 	Pluto,
 	Samsung,
 	Rakuten,
+	M3u,
 
 	None,
 }
