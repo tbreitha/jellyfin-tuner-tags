@@ -48,6 +48,17 @@ einer Seitenleiste im Emby-Stil, einer Playlist-Werkstatt für Musik und einigen
 | Android-TV-App „Watchify ATV“ | [watchify-atv](https://github.com/tbreitha/watchify-atv) – IPTV-Player und Jellyfin-Client für Android TV / Fire TV |
 | Handy-/Android-Auto-App „Watchify“ | [watchify-aa](https://github.com/tbreitha/watchify-aa) – Installation fürs Auto: [ANDROID-AUTO.md](https://github.com/tbreitha/watchify-aa/blob/main/ANDROID-AUTO.md) |
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Senderliste wählen: Alle Sender, IPTV oder SAT](docs/screenshots/server-senderliste-waehlen.png) | ![Fernsehprogramm nur mit den Sendern der Liste SAT](docs/screenshots/server-programm-sat.png) |
+| Senderliste (Tuner-Tag) wählen | Programm nur für die gewählte Liste |
+| ![Multiview: zwei Sender nebeneinander, je Bild eine eigene Senderliste](docs/screenshots/server-multiview.png) | ![Tuner-Einstellungen mit dem neuen Feld „Tags“](docs/screenshots/server-tuner-tags.png) |
+| Multiview mit eigener Liste je Bild | Tags je Tuner in den Live-TV-Einstellungen |
+
+Demo-Instanz mit öffentlich-rechtlichen Sendern, im Bild läuft ein Testbild.
+
 ## Funktionen
 
 **Live TV**
