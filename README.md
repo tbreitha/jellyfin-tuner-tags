@@ -276,11 +276,11 @@ läuft während der Fahrt nur der Ton. Standard ist aus – Video während der F
 der Fahrer darf es nicht ansehen (§ 23 Abs. 1a StVO).
 
 **Am Handy:** Einstellungen → Android Auto – Anmeldungen (RTL+, Joyn, YouTube, Prime Video, Disney+), eigene M3U-Listen,
-Kachelreihenfolge, Tonversatz, Fahrt-Sperre, Export/Import der Einstellungen und Update über KingInstaller.
+Kachelreihenfolge, Tonversatz, Fahrt-Sperre, Export/Import der Einstellungen und Update über [KingInstaller](https://github.com/fcaronte/KingInstaller) (mit [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next)).
 
-**Installation fürs Auto:** mit KingInstaller über Shizuku-Next, sonst erscheint die App nur mit AAWireless im
+**Installation fürs Auto:** mit [KingInstaller](https://github.com/fcaronte/KingInstaller) über [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next), sonst erscheint die App nur mit AAWireless im
 Entwicklermodus – Anleitung: [ANDROID-AUTO.md](https://github.com/tbreitha/jellyfin-tuner-tags/blob/android-aa/ANDROID-AUTO.md).
-Auf Geräten ohne KingInstaller (z. B. Tablet) wird ganz normal installiert.
+Auf Geräten ohne [KingInstaller](https://github.com/fcaronte/KingInstaller) (z. B. Tablet) wird ganz normal installiert.
 
 Screenshots aus der Android-Auto-Testumgebung (Desktop Head Unit) bzw. vom Fernseher-Emulator; die TV-Listen-Bilder
 zeigen eine Beispielliste mit öffentlich-rechtlichen Sendern, im Hintergrund läuft ein Testbild. Pluto TV, Samsung TV
