@@ -36,6 +36,8 @@ class TtBrowser(private val live: TtLiveController) {
         const val MAX_TILE_DP = 190
         const val TILE_ICON_SCALE = 0.82f
         const val MANY_TILES = 8
+        /** Übersicht immer in so vielen Reihen (auf jedem Autodisplay gleich, linksbündig). */
+        const val GRID_ROWS = 3
 
         /** Stichworte im Kategorienamen -> Symbol (erste passende Zeile gewinnt). */
         private val CATEGORY_ICONS = listOf(
@@ -803,18 +805,15 @@ class TtBrowser(private val live: TtLiveController) {
         private var rows = 1
         private var cellH = 0
 
-        private fun choose(w: Int, h: Int) {
+        /**
+         * Immer [GRID_ROWS] Reihen (wie in der DHU), Spalten nach Anzahl der Kacheln.
+         * Früher wurde die Aufteilung nach Fläche gewählt – auf breiten Autodisplays ergab das
+         * zwei lange, gestauchte Reihen.
+         */
+        private fun choose() {
             val n = childCount.coerceAtLeast(1)
-            var best = -1f
-            for (c in 1..n) {
-                val r = (n + c - 1) / c
-                val size = minOf(w / c.toFloat(), h / r.toFloat() - labelPx)
-                if (size > best) {
-                    best = size
-                    cols = c
-                    rows = r
-                }
-            }
+            rows = minOf(GRID_ROWS, n)
+            cols = (n + rows - 1) / rows
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -823,7 +822,7 @@ class TtBrowser(private val live: TtLiveController) {
             setMeasuredDimension(w, h)
             val iw = w - paddingLeft - paddingRight
             val ih = h - paddingTop - paddingBottom
-            choose(iw, ih)
+            choose()
             val cw = iw / cols
             cellH = minOf(ih / rows, maxImagePx + labelPx)
             for (i in 0 until childCount) {
