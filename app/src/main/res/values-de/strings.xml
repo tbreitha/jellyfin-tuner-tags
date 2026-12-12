@@ -761,7 +761,7 @@
     <string name="tt_pluto_next">Ab %1$s  %2$s</string>
     <string name="tt_pluto_no_programme">Keine Programminformation</string>
     <string name="tt_pluto_list_hint">OK abspielen · ◀ ▶ Kategorien / Sender · Zurück beendet</string>
-    <string name="tt_pluto_player_hint">▲ ▼ Sender wechseln · ◀ Senderliste + Programm · OK Info · Zurück zur Übersicht</string>
+    <string name="tt_pluto_player_hint">▲ ▼ Sender wechseln · ◀ Senderliste + Programm · OK Info · 2× OK letzter Sender · Zurück zur Übersicht</string>
     <string name="tt_m3u_manage">TV-Listen verwalten</string>
     <string name="tt_m3u_manage_hint">Eigene M3U-Listen – sie spielen direkt, ohne Jellyfin-Server. Programm kommt aus der EPG-Adresse der Liste.</string>
     <string name="tt_m3u_type">Liste eintippen</string>
@@ -780,4 +780,5 @@
     <string name="tt_free_add_server">Jellyfin-Server eintragen</string>
     <string name="tt_free_open">Live TV ohne Server</string>
     <string name="tt_fast_epg_hint">▲▼ Sendung · OK umschalten · ◀ zurück</string>
+    <string name="tt_fast_detail_hint_switch">OK umschalten · ▲▼ blättern · ◀/Zurück schließen</string>
 </resources>

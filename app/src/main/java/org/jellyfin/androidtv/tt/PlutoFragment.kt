@@ -108,6 +108,9 @@ private val KategorieFarben = listOf(
 )
 
 /** Gerade gespielter Sender: Kategorie (zum Umschalten) und Sender-ID. */
+/** Zweimal OK innerhalb dieser Zeit = zum letzten Sender. */
+private const val DOUBLE_OK_MS = 400L
+
 private data class PlutoPlaying(val category: String, val channelId: String)
 
 /**
@@ -143,6 +146,14 @@ internal fun PlutoScreen(provider: TtFastProvider, toolbar: @Composable () -> Un
 	var loadTick by remember { mutableIntStateOf(0) }
 	var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 	var playing by remember { mutableStateOf<PlutoPlaying?>(null) }
+	// zuletzt gesehener Sender (zweimal OK im Player springt hin und her) und der zuletzt beendete
+	var previous by remember { mutableStateOf<PlutoPlaying?>(null) }
+	var lastClosed by remember { mutableStateOf<PlutoPlaying?>(null) }
+	fun play(next: PlutoPlaying) {
+		val before = playing ?: lastClosed
+		if (before != null && before.channelId != next.channelId) previous = before
+		playing = next
+	}
 	var selectedCategory by remember { mutableIntStateOf(0) }
 	// Sender, auf den nach dem Verlassen des Players der Fokus zurückgeht
 	var returnTo by remember { mutableStateOf<String?>(null) }
@@ -177,6 +188,7 @@ internal fun PlutoScreen(provider: TtFastProvider, toolbar: @Composable () -> Un
 		backHandledAt = SystemClock.uptimeMillis()
 		backGuard = true
 		returnTo = playing?.channelId
+		lastClosed = playing
 		playing?.let { p -> categories.indexOfFirst { it.first == p.category }.takeIf { it >= 0 }?.let { selectedCategory = it } }
 		playing = null
 		now = System.currentTimeMillis()
@@ -222,7 +234,7 @@ internal fun PlutoScreen(provider: TtFastProvider, toolbar: @Composable () -> Un
 						onSelectCategory = { selectedCategory = it },
 						returnTo = returnTo,
 						onReturned = { returnTo = null },
-						onPlay = { category, channel -> playing = PlutoPlaying(category, channel.id) },
+						onPlay = { category, channel -> play(PlutoPlaying(category, channel.id)) },
 						onManage = onManage,
 					)
 				}
@@ -233,7 +245,8 @@ internal fun PlutoScreen(provider: TtFastProvider, toolbar: @Composable () -> Un
 				provider = provider,
 				channels = inCategory,
 				channelId = p.channelId,
-				onSwitch = { id -> playing = p.copy(channelId = id) },
+				onSwitch = { id -> play(p.copy(channelId = id)) },
+				onPrevious = { previous?.takeIf { prev -> categories.any { it.first == prev.category } }?.let { play(it) } },
 				onExit = { closePlayer() },
 			)
 		}
@@ -467,9 +480,14 @@ private fun PlutoPlayer(
 	channels: List<PlutoChannel>,
 	channelId: String,
 	onSwitch: (String) -> Unit,
+	onPrevious: () -> Unit,
 	onExit: () -> Unit,
 ) {
 	val context = LocalContext.current
+	val playerScope = rememberCoroutineScope()
+	// zweimal OK schnell hintereinander = letzter Sender; einfaches OK erst nach kurzer Wartezeit (Info ein/aus)
+	var lastOk by remember { mutableLongStateOf(0L) }
+	var pendingInfo by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 	val lifecycleOwner = LocalLifecycleOwner.current
 	val focus = remember { FocusRequester() }
 	var status by remember { mutableStateOf("") }
@@ -573,7 +591,17 @@ private fun PlutoPlayer(
 					KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> { if (down) switch(1); true }
 					KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (down) switch(-1); true }
 					KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_INFO -> {
-						if (!down) { showInfo = !showInfo; infoTick++ }
+						if (!down) {
+							val t = SystemClock.uptimeMillis()
+							if (t - lastOk < DOUBLE_OK_MS) {
+								pendingInfo?.cancel()
+								lastOk = 0L
+								onPrevious()
+							} else {
+								lastOk = t
+								pendingInfo = playerScope.launch { delay(DOUBLE_OK_MS); showInfo = !showInfo; infoTick++ }
+							}
+						}
 						true
 					}
 					// Zurück beim Drücken auswerten (Loslassen schluckt die Liste)

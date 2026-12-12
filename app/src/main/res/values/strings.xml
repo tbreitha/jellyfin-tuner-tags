@@ -761,7 +761,7 @@
     <string name="tt_pluto_next">From %1$s  %2$s</string>
     <string name="tt_pluto_no_programme">No programme information</string>
     <string name="tt_pluto_list_hint">OK play · ◀ ▶ categories / channels · Back exit</string>
-    <string name="tt_pluto_player_hint">▲ ▼ switch channel · ◀ channel list + guide · OK info · Back overview</string>
+    <string name="tt_pluto_player_hint">▲ ▼ switch channel · ◀ channel list + guide · OK info · 2× OK last channel · Back overview</string>
     <string name="tt_m3u_manage">Manage TV lists</string>
     <string name="tt_m3u_manage_hint">Your own M3U lists – they play directly, without a Jellyfin server. The guide comes from the list\'s EPG address.</string>
     <string name="tt_m3u_type">Type a list</string>
@@ -780,4 +780,5 @@
     <string name="tt_free_add_server">Add Jellyfin server</string>
     <string name="tt_free_open">Live TV without server</string>
     <string name="tt_fast_epg_hint">▲▼ programme · OK switch · ◀ back</string>
+    <string name="tt_fast_detail_hint_switch">OK switch · ▲▼ scroll · ◀/Back close</string>
 </resources>

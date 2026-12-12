@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +87,9 @@ internal fun FastChannelPanel(
 	var focusedIndex by remember { mutableIntStateOf(channels.indexOfFirst { it.id == current }.coerceAtLeast(0)) }
 	var epg by remember { mutableStateOf<PlutoChannel?>(null) }
 	val epgFocus = remember { FocusRequester() }
+	// Sendungsdetails (OK im Programm): ganzer Text über der Programmspalte
+	var detail by remember { mutableStateOf<PlutoProgramme?>(null) }
+	val detailScroll = rememberScrollState()
 	var lastKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
 	val now = remember(lastKey) { System.currentTimeMillis() }
 
@@ -114,6 +120,7 @@ internal fun FastChannelPanel(
 	}
 
 	fun closeEpg() {
+		detail = null
 		epg = null
 		scope.launch { focus(focusedIndex) }
 	}
@@ -132,6 +139,21 @@ internal fun FastChannelPanel(
 				.onPreviewKeyEvent { e ->
 					lastKey = System.currentTimeMillis()
 					val down = e.type == KeyEventType.KeyDown
+					val d = detail
+					// Details offen: ▲▼ blättern, OK schaltet um (laufende Sendung), ◀/Zurück schließt
+					if (d != null) {
+						when (e.nativeKeyEvent.keyCode) {
+							KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_DPAD_LEFT ->
+								if (down) detail = null
+							KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_CHANNEL_DOWN ->
+								if (down) scope.launch { detailScroll.animateScrollTo((detailScroll.value - 300).coerceAtLeast(0)) }
+							KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_CHANNEL_UP ->
+								if (down) scope.launch { detailScroll.animateScrollTo(detailScroll.value + 300) }
+							KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+								if (!down && d.start <= System.currentTimeMillis()) epg?.let { onPick(it.id) }
+						}
+						return@onPreviewKeyEvent true
+					}
 					when (e.nativeKeyEvent.keyCode) {
 						// im Programm: zurück zur Liste; sonst Wiedergabe beenden (beim Drücken, Loslassen schlucken)
 						KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> {
@@ -201,9 +223,11 @@ internal fun FastChannelPanel(
 					channel = ch,
 					now = now,
 					focus = epgFocus,
-					onSwitch = { onPick(ch.id) },
+					onOpen = { p -> detail = p; scope.launch { detailScroll.scrollTo(0) } },
 					modifier = Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight(),
 				)
+				// Details liegen über der Programmspalte (die Spalte bleibt, damit der Fokus dort bleibt)
+				detail?.let { p -> Detail(ch, p, now, detailScroll, Modifier.padding(start = 600.dp).width(epgWidth).fillMaxHeight()) }
 			}
 		}
 	}
@@ -247,14 +271,14 @@ private fun Bar(p: PlutoProgramme, now: Long, modifier: Modifier) {
 
 /** Programm rechts neben der Liste: laufende und kommende Sendungen; die markierte zeigt ihre Beschreibung. */
 @Composable
-private fun Programme(channel: PlutoChannel, now: Long, focus: FocusRequester, onSwitch: () -> Unit, modifier: Modifier) {
+private fun Programme(channel: PlutoChannel, now: Long, focus: FocusRequester, onOpen: (PlutoProgramme) -> Unit, modifier: Modifier) {
 	val programmes = remember(channel, now) { channel.programmes.filter { it.stop > now } }
 	Column(modifier.padding(top = 28.dp, bottom = 20.dp, end = 28.dp)) {
 		Text(
 			if (channel.number > 0) "${channel.number}  ${channel.name}" else channel.name,
 			fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
 		)
-		Text(stringResource(R.string.tt_fast_epg_hint), fontSize = 13.sp, color = Hell)
+		Text(stringResource(R.string.tt_live_epg_hint), fontSize = 13.sp, color = Hell)
 		Spacer(Modifier.height(10.dp))
 		if (programmes.isEmpty()) {
 			// trotzdem fokussierbar, damit ◀/Zurück hier ankommen
@@ -276,8 +300,8 @@ private fun Programme(channel: PlutoChannel, now: Long, focus: FocusRequester, o
 						.onPreviewKeyEvent { e ->
 							val code = e.nativeKeyEvent.keyCode
 							if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
-								// OK: auf den Sender umschalten
-								if (e.type == KeyEventType.KeyUp) onSwitch()
+								// OK: Sendungsdetails mit ganzem Text
+								if (e.type == KeyEventType.KeyUp) onOpen(p)
 								true
 							} else false
 						}
@@ -299,6 +323,41 @@ private fun Programme(channel: PlutoChannel, now: Long, focus: FocusRequester, o
 					}
 				}
 			}
+		}
+	}
+}
+
+/** Sendungsdetails: Sender, Zeit, Titel, Episode, Fortschritt und der ganze Beschreibungstext (▲▼ blättert). */
+@Composable
+private fun Detail(channel: PlutoChannel, p: PlutoProgramme, now: Long, scroll: ScrollState, modifier: Modifier) {
+	val running = p.start <= now && now < p.stop
+	Column(modifier.background(Color(0xFF0B1220)).padding(top = 28.dp, bottom = 20.dp, end = 28.dp, start = 4.dp)) {
+		Text(if (channel.number > 0) "${channel.number}  ${channel.name}" else channel.name, fontSize = 16.sp, color = Hell, maxLines = 1)
+		Text(stringResource(if (running) R.string.tt_fast_detail_hint_switch else R.string.tt_live_detail_hint), fontSize = 13.sp, color = Hell)
+		if (running) Text(
+			stringResource(R.string.tt_detail_switch), fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Bold,
+			modifier = Modifier
+				.padding(top = 10.dp)
+				.background(Color(0xCCF97316), RoundedCornerShape(8.dp))
+				.border(2.dp, Akzent, RoundedCornerShape(8.dp))
+				.padding(horizontal = 14.dp, vertical = 6.dp),
+		)
+		Spacer(Modifier.height(10.dp))
+		Column(Modifier.weight(1f).verticalScroll(scroll)) {
+			Text(
+				"${uhr.format(Instant.ofEpochMilli(p.start))}–${uhr.format(Instant.ofEpochMilli(p.stop))}",
+				fontSize = 16.sp, color = Akzent, fontWeight = FontWeight.Bold,
+			)
+			Text(p.title, fontSize = 24.sp, color = Color.White, fontWeight = FontWeight.Bold)
+			if (running) Bar(p, now, Modifier.padding(top = 6.dp).fillMaxWidth())
+			p.subtitle?.takeIf { it.isNotBlank() && it != p.title }?.let {
+				Text(it, fontSize = 17.sp, color = Color(0xFFE5E7EB), modifier = Modifier.padding(top = 6.dp))
+			}
+			Spacer(Modifier.height(10.dp))
+			Text(
+				p.description?.ifBlank { null } ?: stringResource(R.string.tt_live_detail_no_text),
+				fontSize = 17.sp, color = Color(0xFFE5E7EB), lineHeight = 25.sp,
+			)
 		}
 	}
 }
