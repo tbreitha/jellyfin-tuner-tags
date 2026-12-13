@@ -18,6 +18,20 @@ The Android apps now live in their own repositories:
 Both apps work with any Jellyfin server and even without one; with this server they additionally get channel lists by
 tuner tag and fallback channels.
 
+## Source code / Quellcode
+
+Jellyfin consists of two projects, so this fork has two repositories – the packages in the
+[Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) are built from both (same state):
+
+| Part | Repository |
+|---|---|
+| Server (C#/.NET), packaging (`.deb`, Docker), releases | this repository, branch `tuner-tags` |
+| Web client (JavaScript/React) | [tbreitha/jellyfin-web-tuner-tags](https://github.com/tbreitha/jellyfin-web-tuner-tags), branch `tuner-tags` |
+
+Jellyfin besteht aus zwei Projekten, deshalb hat diese Variante zwei Repos: Server und Paketbau hier, die
+Weboberfläche in [jellyfin-web-tuner-tags](https://github.com/tbreitha/jellyfin-web-tuner-tags). Beide stehen unter
+der GPL-2.0; die Pakete in den Releases werden aus dem jeweils aktuellen Stand beider Repos gebaut.
+
 ## About (English)
 
 - **Tuner tags:** every tuner (e.g. an M3U playlist or an HDHomeRun tuner) gets tags like `IPTV` or `SAT`; channels inherit them.
