@@ -9,8 +9,7 @@ fallback channels, multiview, an Emby-style sidebar, a playlist workshop and bug
 ![Jellyfin Tuner-Tags – Jellyfin 12.4 for live TV: tuner tags, channel lists, fallback channels, multiview](docs/social-preview.png)
 
 **Download:** [latest release](https://github.com/tbreitha/jellyfin-tuner-tags/releases/latest) (`.deb` and Docker image) ·
-Apps: [Watchify ATV for Android TV / Fire TV](https://github.com/tbreitha/watchify-atv) ·
-[Watchify for Android Auto, phone and tablet](https://github.com/tbreitha/watchify-aa)
+App: [Watchify for Android Auto, phone and tablet](https://github.com/tbreitha/watchify-aa)
 
 ## English
 
@@ -22,7 +21,6 @@ and all libraries in one `.deb`) and as a **Docker image**.
 |---|---|
 | Server (this repository) | branch `tuner-tags`, [releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) (`…-tunertagsN`, the last 5 each) |
 | Web interface | [jellyfin-web-tuner-tags](https://github.com/tbreitha/jellyfin-web-tuner-tags), branch `tuner-tags` |
-| Android TV app “Watchify ATV” | [watchify-atv](https://github.com/tbreitha/watchify-atv) – IPTV player and Jellyfin client for Android TV, Google TV and Fire TV |
 | Phone / Android Auto app “Watchify” | [watchify-aa](https://github.com/tbreitha/watchify-aa) – installation for the car: [ANDROID-AUTO.en.md](https://github.com/tbreitha/watchify-aa/blob/main/ANDROID-AUTO.en.md) |
 
 Jellyfin consists of two projects, so this variant has two repositories: server and packaging here, the web interface in
@@ -155,7 +153,6 @@ einer Seitenleiste im Emby-Stil, einer Playlist-Werkstatt für Musik und einigen
 |---|---|
 | Server (dieses Repo) | Zweig `tuner-tags`, [Releases](https://github.com/tbreitha/jellyfin-tuner-tags/releases) (`…-tunertagsN`, jeweils die letzten 5) |
 | Weboberfläche | [jellyfin-web-tuner-tags](https://github.com/tbreitha/jellyfin-web-tuner-tags), Zweig `tuner-tags` |
-| Android-TV-App „Watchify ATV“ | [watchify-atv](https://github.com/tbreitha/watchify-atv) – IPTV-Player und Jellyfin-Client für Android TV / Fire TV |
 | Handy-/Android-Auto-App „Watchify“ | [watchify-aa](https://github.com/tbreitha/watchify-aa) – Installation fürs Auto: [ANDROID-AUTO.md](https://github.com/tbreitha/watchify-aa/blob/main/ANDROID-AUTO.md) |
 
 Jellyfin besteht aus zwei Projekten, deshalb hat diese Variante zwei Repos: Server und Paketbau hier, die Weboberfläche
