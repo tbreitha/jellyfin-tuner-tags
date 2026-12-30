@@ -24,7 +24,7 @@ and all libraries in one `.deb`) and as a **Docker image**.
 | Phone / Android Auto app “Watchify” | [watchify-aa](https://github.com/tbreitha/watchify-aa) – installation for the car: [ANDROID-AUTO.en.md](https://github.com/tbreitha/watchify-aa/blob/main/ANDROID-AUTO.en.md) |
 
 Jellyfin consists of two projects, so this variant has two repositories: server and packaging here, the web interface in
-the second one. The packages in the releases are built from the current state of both. Both apps work with any Jellyfin
+the second one. The packages in the releases are built from the current state of both. The app works with any Jellyfin
 server and even without one; with this server they additionally get channel lists by tuner tag and fallback channels.
 
 ### Screenshots
@@ -156,7 +156,7 @@ einer Seitenleiste im Emby-Stil, einer Playlist-Werkstatt für Musik und einigen
 | Handy-/Android-Auto-App „Watchify“ | [watchify-aa](https://github.com/tbreitha/watchify-aa) – Installation fürs Auto: [ANDROID-AUTO.md](https://github.com/tbreitha/watchify-aa/blob/main/ANDROID-AUTO.md) |
 
 Jellyfin besteht aus zwei Projekten, deshalb hat diese Variante zwei Repos: Server und Paketbau hier, die Weboberfläche
-im zweiten. Die Pakete in den Releases werden aus dem jeweils aktuellen Stand beider Repos gebaut. Beide Apps laufen mit
+im zweiten. Die Pakete in den Releases werden aus dem jeweils aktuellen Stand beider Repos gebaut. Die App läuft mit
 jedem Jellyfin-Server und auch ganz ohne; mit diesem Server kommen Senderlisten nach Tuner-Tags und Ausweichsender dazu.
 
 ### Screenshots
