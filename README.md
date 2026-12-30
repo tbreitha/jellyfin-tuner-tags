@@ -25,7 +25,7 @@ and all libraries in one `.deb`) and as a **Docker image**.
 
 Jellyfin consists of two projects, so this variant has two repositories: server and packaging here, the web interface in
 the second one. The packages in the releases are built from the current state of both. The app works with any Jellyfin
-server and even without one; with this server they additionally get channel lists by tuner tag and fallback channels.
+server and even without one; with this server it additionally gets channel lists by tuner tag and fallback channels.
 
 ### Screenshots
 
