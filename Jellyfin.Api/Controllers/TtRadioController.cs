@@ -274,7 +274,7 @@ public partial class TtRadioController : BaseJellyfinApiController
 
         var client = _httpClientFactory.CreateClient(NamedClient.Default);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.TryAddWithoutValidation("User-Agent", "Watchify");
+        request.Headers.TryAddWithoutValidation("User-Agent", "JellyfinTunerTags");
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, HttpContext.RequestAborted).ConfigureAwait(false);
